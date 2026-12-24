@@ -1,0 +1,4 @@
+{
+    "name": "Starfall.Mobile",
+    "references": ["Unity.InputSystem", "UnityEngine.UI"]
+}
