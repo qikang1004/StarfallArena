@@ -80,12 +80,17 @@ namespace Starfall.Mobile.View
             float left=Mathf.Clamp01((e.Next-e.Age)/.44f);
             float radius=e.Count==3 ? e.Radius : MobileHero.StarImpactRadius;
             mesh.Band(aim,radius-.1f,radius,Fade(Amber,.85f),Lemon,true);
+            // Each incoming star accelerates into the focus announced by the simulation.
             var offset=new Vector3(1.54f,6.3f,1.1f);
-            var star=aim+offset*(left*left);
-            Comet(star+offset*.57f,star,.74f,light,dark);
-            mesh.Halo(star,1.2f,light);
-            mesh.Star(star,.78f,1.57f+left*4,Gold,dark);
-            mesh.Star(star,.64f,1.57f+left*4,Lemon,Amber);
+            float fall=1-left, alpha=Mathf.Clamp01(fall*5);
+            var star=aim+offset*(1-fall*fall);
+            var tail=star+offset*(.18f+.53f*fall);
+            float scale=e.Count==3 ? 1.21f : .86f;
+            mesh.Stream(tail,(tail+star)*.5f,star,1.24f*scale,Fade(light,alpha));
+            Comet(tail,star,.58f*scale,Fade(light,alpha),dark);
+            Glow(star,1.27f*scale,Fade(light,alpha));
+            mesh.Star(star,.78f*scale,1.57f+left*4,Fade(Gold,alpha),Fade(dark,alpha));
+            mesh.Star(star,.64f*scale,1.57f+left*4,Fade(Lemon,alpha),Fade(Amber,alpha));
         }
 
         void Corridor(SkillEffect e,Color light,Color dark,bool fire)

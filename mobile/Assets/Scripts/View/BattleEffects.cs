@@ -217,16 +217,7 @@ namespace Starfall.Mobile.View
                     Cross(effect.end+Foreground+ScreenUp*progress,.25f+.1f*remaining,Fade(Mint,remaining));
                     break;
                 case EffectKind.Slash:
-                    var path=effect.end-effect.start;
-                    float bearing=Mathf.Atan2(path.z,path.x);
-                    float spread=MobileHero.SlashHalfAngle*Mathf.Deg2Rad;
-                    float lo=bearing-spread, hi=bearing+spread;
-                    float r=effect.size;
-                    mesh.Arc(effect.start,0,r,lo,hi,Fade(effect.shade,.02f),Fade(effect.color,.44f*remaining));
-                    mesh.Arc(effect.start,r-.43f,r,lo,hi,Fade(effect.color,0),Fade(Gold,remaining));
-                    mesh.Arc(effect.start,r-.08f,r,lo,hi,Fade(Lemon,remaining),Fade(Color.white,remaining));
-                    var tip=effect.start+Direction(Vector3.forward,Mathf.Lerp(lo,hi,progress))*r;
-                    mesh.Star(tip,.36f*remaining,progress*3,Lemon,effect.color,4);
+                    Slash(effect,progress);
                     break;
                 case EffectKind.Volley:
                 case EffectKind.Windstorm:
@@ -270,17 +261,54 @@ namespace Starfall.Mobile.View
             mesh.Streak(Vector3.Lerp(tail,head,.15f),head,width*.42f,Fade(Color.white,color.a));
         }
 
+        void Glow(Vector3 center,float radius,Color tint)
+            => mesh.Stamp(Brush.Glow,center,Vector3.right*radius,ScreenUp*radius,tint);
+
+        void Flash(Vector3 point,float radius,float turn,Color tint)
+        {
+            var axis=Direction(ScreenUp,turn)*radius;
+            mesh.Stamp(Brush.Flare,point,axis,Vector3.Cross(Front,axis)*.78f,tint);
+        }
+
+        void Slash(Effect effect,float progress)
+        {
+            var path=effect.end-effect.start;
+            float bearing=Mathf.Atan2(path.z,path.x);
+            float spread=MobileHero.SlashHalfAngle*Mathf.Deg2Rad;
+            float lo=bearing-spread, hi=bearing+spread, r=effect.size;
+            // The whole sector deals damage at contact. Only the brush glint sweeps the rim.
+            float fade=1-progress, heat=fade*fade;
+            var origin = new Vector3(effect.start.x,.12f,effect.start.z);
+            mesh.Arc(origin,0,r,lo,hi,Fade(effect.shade,.035f*fade),Fade(effect.color,.43f*heat));
+            mesh.Arc(origin,r-.64f*fade,r,lo,hi,Fade(effect.shade,0),Fade(Gold,fade));
+            mesh.Arc(origin,r-.10f*fade,r,lo,hi,Fade(Lemon,fade),Fade(Color.white,fade));
+            float head=Mathf.Lerp(lo,hi,1-heat*heat);
+            for(int i=0;i<6;i++)
+            {
+                float a=Mathf.Max(lo,head-(i+1)*.21f), b=Mathf.Max(lo,head-i*.21f);
+                if(b<=a) break;
+                float width=(1-i/6f)*fade;
+                mesh.Arc(origin,r-.78f*width,r-.04f*width,a,b,Fade(effect.color,0),Fade(Lemon,width));
+            }
+            var point=origin+Direction(Vector3.forward,head)*r;
+            Flash(point,.85f*fade,head,Fade(Gold,fade));
+        }
+
         void Sparks(Vector3 center, float radius, float progress, int count, Color color)
         {
-            float remain = 1-progress;
-            for (int index = 0; index < count; index++)
+            // Fixed per-spark phases keep the fan continuous through pause and changes in FPS.
+            for(int i=0;i<count;i++)
             {
-                var outward = Direction(ScreenUp,index*2*Mathf.PI/count+.33f) * radius *
-                    (index%2 == 0 ? 1 : .73f);
-                var tip = center+outward*(1.25f-remain*remain);
-                var tint = index%2 == 0 ? color : Gold;
-                mesh.Streak(tip-outward*.46f*remain,tip,.15f*remain,Fade(tint,remain));
-                mesh.Star(tip,.13f*remain*radius,progress*3,Fade(Lemon,remain),Fade(tint,remain),4);
+                float delay=(i*7%5)*.026f;
+                float t=Mathf.Clamp01((progress-delay)/(.78f+(i%3)*.055f));
+                if (t<=0 || t>=1) continue;
+                float left=1-t, reach=radius*(.49f+.082f*(i*5%7));
+                var axis=Direction(ScreenUp,i*2.4f+.33f);
+                var tip=center+axis*(reach*(1-left*left*left))-ScreenUp*(t*t*radius*.23f);
+                var tint=i%3==0 ? Gold : color;
+                float alpha=Mathf.Min(1,t*11)*left;
+                mesh.Streak(tip-axis*(reach*(.13f+.44f*left)*left),tip,.132f*left,Fade(tint,alpha));
+                if(i%3==0) mesh.Star(tip,.14f*left*radius,t*2,Fade(Lemon,alpha),Fade(tint,alpha),4);
             }
         }
 
@@ -297,9 +325,18 @@ namespace Starfall.Mobile.View
             }
             if (effect.size < .1f) return;
             float size = effect.size*remain;
-            mesh.Halo(center,size*1.45f,Fade(effect.color,.85f*remain));
-            mesh.Star(center,.78f*size,progress*2,Fade(Lemon,remain),Fade(Gold,remain),death ? 5 : 4);
-            if (effect.cue == Sound.Tap) return;
+            if (effect.cue == Sound.Tap)
+            {
+                mesh.Star(center,.73f*size,progress*2,Fade(Lemon,remain),Fade(Gold,remain),4);
+                return;
+            }
+            float heat=Mathf.Clamp01(1-effect.age/.105f);
+            var ground=new Vector3(effect.end.x,.08f,effect.end.z);
+            mesh.Stamp(Brush.Glow,ground,Vector3.right*size*1.65f,Vector3.forward*size*1.65f,
+                Fade(effect.color,.64f*remain*remain));
+            Glow(center,size*1.42f,Fade(effect.color,.65f*remain));
+            Flash(center,effect.size*(.65f+heat),.46f,Fade(Lemon,heat));
+            if(death) mesh.Star(center,.78f*size,progress*2,Fade(Lemon,remain),Fade(Gold,remain));
             Sparks(center,effect.size,progress,death ? 10 : 6,effect.color);
         }
 
@@ -344,9 +381,11 @@ namespace Starfall.Mobile.View
             // Instant bounces and empowered hits are already resolved when their cue arrives.
             Vector3 head = effect.end;
             Vector3 tail = Vector3.Lerp(effect.start,effect.end,progress*progress);
-            Comet(tail,head,.65f*(1-progress*progress),Fade(effect.color,1-progress*progress),effect.shade);
+            var middle=(tail+head)*.5f;
+            mesh.Stream(tail,middle,head,.98f*remain,Fade(effect.color,remain));
+            Comet(tail,head,.46f*remain,Fade(effect.color,remain),effect.shade);
             head += Foreground;
-            mesh.Halo(head,1.08f*remain,Fade(effect.color,remain));
+            Glow(head,1.12f*remain,Fade(effect.color,remain));
             var path = effect.end-effect.start;
             bool star = effect.caster.Id == HeroId.Starbud;
             if (star) mesh.Star(head,.64f*(1-progress*progress),progress*4,Fade(Gold,remain),Fade(effect.shade,remain));
@@ -389,11 +428,26 @@ namespace Starfall.Mobile.View
             float remain = 1-progress;
             Vector3 center = effect.end;
             bool star = effect.caster.Id == HeroId.Starbud;
-            float radius = effect.size * (1-.84f*remain*remain);
-            mesh.Band(center,effect.size-.16f,effect.size,Fade(effect.shade,remain),Fade(effect.color,remain),true);
-            mesh.Band(center,Mathf.Max(0,radius-.47f*remain),radius,Fade(effect.color,0),Fade(Lemon,remain),true);
-            mesh.Band(center,0,radius,Fade(star ? Gold : effect.color,.46f*remain),Fade(effect.color,0),true);
-            Sparks(center+Vector3.up*.45f,star ? 2.35f : effect.size*.7f,progress,10,effect.color);
+            float reach = effect.size;
+            Color energy = star ? Gold : effect.color;
+            float heat = Mathf.Clamp01(1-effect.age/.14f);
+            // The fixed outer edge marks the actual burst. The travelling wave dies inside it.
+            mesh.Band(center,reach-.15f,reach,Fade(effect.shade,remain),Fade(effect.color,remain),true);
+            mesh.Stamp(Brush.Glow,center,Vector3.right*reach,Vector3.forward*reach,Fade(energy,.87f*remain*remain));
+            float front = reach*(1-.82f*remain*remain*remain*remain);
+            float width = .16f*reach*remain;
+            for (int i=0;i<3;i++)
+            {
+                float start=i*2.12f+.23f+progress*.47f;
+                mesh.Arc(center,front-width,front,start,start+1.68f-i*.23f,
+                    Fade(energy,0),Fade(Lemon,remain));
+            }
+            if(heat>0)
+            {
+                Flash(center+Foreground,reach*(.47f+.31f*heat),.42f,Fade(energy,heat));
+                if(star) mesh.Star(center+Foreground,reach*.29f*heat,1.57f+progress,Fade(Lemon,heat),Fade(Gold,heat));
+            }
+            Sparks(center+Vector3.up*.24f,reach*.84f,progress,10,effect.color);
         }
 
         void Play(Sound cue, Vec2 position, bool quiet = false)

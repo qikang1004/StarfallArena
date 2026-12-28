@@ -26,6 +26,15 @@ namespace Starfall.Mobile.Editor
                         if (message.type == LogType.Warning) Debug.Log($"Build note ({step.name}): {message.content}");
             if (summary.result != BuildResult.Succeeded || !File.Exists(output))
                 throw new BuildFailedException("Android APK build failed. Check the Unity build log.");
+            // Import settings alone didn't catch the Android RGBA32 fallback on the original field.
+            foreach (var file in report.packedAssets)
+                foreach (var asset in file.contents)
+                    if (asset.sourceAssetPath == "Assets/Art/GardenFloor.png")
+                    {
+                        Debug.Log($"Garden floor packed size: {asset.packedSize} bytes");
+                        if (asset.packedSize >= 2048 * 2048 * 4)
+                            Debug.LogWarning("Garden floor reached RGBA32 size. Check Android texture compression.");
+                    }
             Debug.Log($"APK: {output} ({new FileInfo(output).Length} bytes)");
         }
     }

@@ -1,10 +1,19 @@
-# 星辉峡谷 Android 0.5.2 逐风 Gale 特效交接
+# 星辉峡谷 Android 0.5.3 星辉花园与英雄美术交接
 
 ## 当前总目标与验收标准
 
-在原有六位英雄及 30 Hz 规则下交付逐风的移动端技能特效样板。逐风的四个技能、普攻、命中和取消表现需要有清晰主形、真实事件时序、可复用资源和 Android 回归证据，其他英雄整局规则保持一致。工作区为 `D:/ideaWorkspace/game2`。原任务来自会话 `01a2baa6-ecad-7ae3-af2b-aab1eaf9ea76`，续接 `01a2bb24-57f8-7ba0-9228-c5518bdb7baa`。0.5.2 特效样板已交付，下方保留 0.5.1 和 0.5.0 的历史记录。
+按 rng-vfx 改造 Unity Android 地图、六位可选英雄和红方焰角，要求手机和平板战斗中英雄、技能落点和三路地标清晰，保留 30 Hz 模拟及整局基线，并交付通过回归的 ARM64 测试包。工作区为 `D:/ideaWorkspace/game2`。下方保留此前版本记录。
 
 ## 已完成改动清单
+
+### 0.5.3 星辉花园
+
+- `mobile/Tools/bake_garden.py` 生成 `mobile/Assets/Art/GardenFloor.png` 及配套导入配置 `GardenFloor.png.meta`。地面烘焙草丛笔触、浅滩、石板、木桥与平台。水面遮罩写入 Alpha，整笔高光仅画在完整水域。原始 2048×1536 画面上下各延展 256 像素，避免 Android 回退为 RGBA32。`mobile/Assets/Art/Starfall.mat` 绑定该图，`Starfall.shader` 的 Garden 方法按世界坐标采样地表、投影阴影与流水，角色使用暖光、冷阴影。
+- `mobile/Assets/Scripts/View/ArenaArt.cs` 的 CreateMap、Landscape、Fortress、Shadow、StarEye 等更新地表、桥灯、叶丛、塔翼和星宝、焰角。`ArenaArt.Heroes.cs` 与 `ArenaArt.Gale.cs` 更新装备、头冠与武器，保留动作和关节。`BattleView.cs` 用 Render 的 dt 推进全场统一水纹，暂停冻结。
+- 同目录 `BattleEffects.cs`、`BattleEffects.Gale.cs` 和 `BattleEffects.Fields.cs` 共用 Glow 与 Flash，调整冲击、扇形斩、星弹和落星。Starfall 的每次落点和半径仍来自实际事件。
+- `mobile/Assets/Tests/PlayMode/TouchMatch.cs` 新增 HeroPortraitsReuseBattleMeshes 和取消对照。`TouchMatch.Garden.cs` 及其 `.meta` 新增地图复用、冻结与四次空地落星边界测试。`mobile/Tools/bake_hero_atlas.py` 更新 `mobile/Assets/Resources/HeroAtlas.png` 的 6 张全身像和 5 张头像。
+- `mobile/Assets/Editor/BuildMobilePrototype.cs` 和 `mobile/ProjectSettings/ProjectSettings.asset` 更新为 0.5.3 / 9。`mobile/Assets/Tests/EditMode/MatchRules.cs` 新增 GardenFloorKeepsWaterMaskAndAndroidCompression 检查材质、地表、遮罩和 ETC2 导入设置。`mobile/Assets/Editor/AndroidPackage.cs` 读取构建报告，输出地表占用并检测未压缩回退。`mobile/README.md` 记录素材来源、更新方式与交付范围。未改模拟、输入、音频、网页规则，没有新增运行时依赖。
+
 
 ### 0.5.2 逐风特效样板
 
@@ -36,6 +45,17 @@
 
 ## 已运行验证与真实结果
 
+### 0.5.3 视觉回归，2026 年 12 月 28 日
+
+- 开启 STARFALL_RECORD 后执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，最终退出码 0。CoreHarness 通过，12 场固定输入记录与 0.5.2 一致。EditMode 4/4 和 PlayMode 46/46 通过。Release 分析器构建零警告，72 个 Unity GUID 唯一，图集和地表可重复生成。
+- 第一次全测 45/46，GaleFeatherLayersFollowChargeAndClearOnCancel 报 `Expected: 0 / But was: 54`。敌方攻击也复用笔刷。改为满蓄后立即取消检查零残留，再按相同时间比对无蓄力回放完整 UV 流。两项均通过。首轮记录见 `output/garden/first/PlayMode.xml`。
+- 静态地图由 179,307 顶点、35 批降至 105,343 顶点、36 批。增加 1 个独立地表，顶点减少 41.2%。432 张技能帧相邻均有变化，32 张其他战场与界面图无洋红错误。第 27、53、81、107 帧有四轮落星。证据见 `output/garden/check.log`、`output/garden/brief.md` 和 `output/mobile/Garden-*.png`、`Garden-skills-0.5.3.gif`。
+- 复核早期地表时发现手绘水纹有 363 个像素画到干地，修正后 3,946 个高光像素均未落在干地，三座桥保持全干。首次导入测试在 `android.overridden` 上报 `Expected: True / But was: False`。设置 Android ETC2 后 2048×1536 仍以 RGBA32 打包。补齐正方形后原始画面逐像素不变，最终包内实测格式 47、12 级 mip、5,592,432 字节，含序列化开销为 5,592,560 字节。见 `output/garden/shore.log`、`output/garden/packed.log` 及 `output/android-build.log`。地表和图集已分别复算，逐字节一致。
+- `output/mobile/StarfallArena.apk` 26,038,651 字节，SHA-256 `C5EC1D97BDA6F552CA7C7794429659348017FB98D76D665AFCA116AC4DF8EBDA`。Android Debug v1/v2、对齐、包名 com.starfallarena.mobile 和 ARM64 通过。构建零错误，保留 SDK XML 和无图形构建时无法更新环境探针两条警告。签名工具对两项 META-INF 元数据提出警告。模拟器验证另见 `output/garden/android.log`。
+- API 36 项目模拟器 `starfall_combat`，2340×1080。已安装包 SHA-256 与交付包一致。星宝开局、夜刃选角与 Q 施法、暂停、重开通过。首次重开校验报 `RuntimeError: restart not confirmed`，截图识别发现作为基准的夜刃截图仍是选角界面。用已进入战场的开局按钮与 Q 图标核对，两次重开均匹配，两次暂停各自的截图字节相同，两次施法后影印均达 2/3，重开归零。当前进程无 Unity 或 AndroidRuntime 错误。原始误报在 `output/garden/first/device-timing.log`，复测在 `output/garden/confirm.log` 和 `output/garden/android-ocr.log`。
+- 交付预览在 `output/mobile/` 下的 `Garden-0.5.3.png`、`Garden-map-0.5.3.png`、`Garden-compare-0.5.3.png`、`Garden-Android-0.5.3.png`、`Garden-heroes-0.5.3.png` 和同名英雄动图，以及 `Garden-skills-0.5.3.gif`。按截图像素、轮廓、文字识别和场景断言核对。逐帧与资源检查记录在 `output/garden/delivery.log` 和 `output/garden/check.log`。
+
+
 ### 0.5.2 最终验证，2026 年 12 月 28 日
 
 - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test` 退出码 0。CoreHarness、EditMode 3/3、PlayMode 43/43、Android 签名和 ARM64 检查通过。`dotnet build` 零警告，分析器、空白检查和资源 GUID 检查通过。
@@ -61,13 +81,15 @@
 
 ## 未完成事项与下一步第一条指令
 
-0.5.2 的特效开发、文档、自动回归与 Android 模拟器验收已完成。没有等待修复的已知失败用例。下列实体设备和真人平衡验证待具备条件时进行。
+0.5.3 的工程、录制、打包和模拟器验收已完成。继续验收时先执行 `git status --short` 和 `adb devices -l`。真机性能和真人平衡验证待具备条件时进行。
 
 1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
 2. 用实体手机及 4∶3 平板补测双指走位、快甩、按住点选无效目标、逐风蓄力中断、星宝二次回门、夜刃换位、失焦及反复重开。实测冷启动、延迟、团战帧时间、GC 和内存趋势。模拟器截图与模拟层对象清理不能证明真机 60 FPS 或长期无泄漏。
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+- 单局只有一个战场。全局着色器变量 `_StarfallRiverTime` 同步地面与影子，开局由 Render(0) 重置。若将来做同时多战场预览，需隔离时钟。改动地图坐标时同步地表烘焙。地表中心覆盖 64×48 世界单位，南北各延展 8 单位后着色器按 64×64 采样。近照由同一套运行时网格生成，更新模型后先录制再运行 `python mobile/Tools/bake_hero_atlas.py`，保留原 GUID。
 
 - 项目模拟器在仓库的 `output/avd`。启动前在根目录设置进程变量 `$env:ANDROID_AVD_HOME=(Resolve-Path output/avd).Path`，否则会报 `Unknown AVD name [starfall_combat]`。先检查是否已运行。使用 `adb -s emulator-5556 shell getprop ro.boot.qemu.avd_name` 核对名称，等待包服务可用。保留应用数据。
 - 0.5.2 的逐风轻点 W、R 后等第二次触摸，右上角按钮显示“点击取消”。特效取消与招架只保留真实事件对应的短尾，不用动画回调判定伤害。两根手指的联动用 Unity PlayMode 验证。

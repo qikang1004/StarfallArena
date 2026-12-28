@@ -38,6 +38,23 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(-25,m.Player.Position.X);
         }
 
+        [Test] public void GardenFloorKeepsWaterMaskAndAndroidCompression()
+        {
+            const string path = "Assets/Art/GardenFloor.png";
+            var floor = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall.mat");
+            Assert.AreSame(floor, material.GetTexture("_GardenMap"));
+            Assert.AreEqual(2048, floor.width);
+            Assert.AreEqual(2048, floor.height);
+            Assert.Greater(floor.mipmapCount, 1);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            Assert.AreEqual(TextureImporterAlphaSource.FromInput, importer.alphaSource);
+            Assert.IsFalse(importer.alphaIsTransparency, "Alpha controls river flow, not transparency");
+            var android = importer.GetPlatformTextureSettings("Android");
+            Assert.IsTrue(android.overridden);
+            Assert.AreEqual(TextureImporterFormat.ETC2_RGBA8, android.format);
+        }
+
         [Test] public void AllLanesSpawnAndAnIdlePlayerLosesTheirCrystal()
         {
             var m = new MatchSimulation();

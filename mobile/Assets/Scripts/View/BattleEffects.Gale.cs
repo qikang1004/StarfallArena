@@ -11,15 +11,6 @@ namespace Starfall.Mobile.View
         static readonly Color Pine = new Color32(8,63,80,255);
         static readonly Color Honey = new Color32(255,182,46,255);
 
-        void Glow(Vector3 center,float radius,Color tint)
-            => mesh.Stamp(Brush.Glow,center,Vector3.right*radius,ScreenUp*radius,tint);
-
-        void Flash(Vector3 point,float radius,float turn,Color tint)
-        {
-            var axis=Direction(ScreenUp,turn)*radius;
-            mesh.Stamp(Brush.Flare,point,axis,Vector3.Cross(Front,axis)*.78f,tint);
-        }
-
         void Feather(Vector3 root,Vector3 tip,float width,Color tint,int side=1)
         {
             var axis=Vector3.ProjectOnPlane(tip-root,Front)*.5f;

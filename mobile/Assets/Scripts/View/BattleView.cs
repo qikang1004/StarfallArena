@@ -33,6 +33,9 @@ namespace Starfall.Mobile.View
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         int frame;
         Vector3 center;
+        // One active landscape. The floor and all contact shadows sample the same water phase.
+        static readonly int RiverClock = Shader.PropertyToID("_StarfallRiverTime");
+        float riverTime;
 
         public BattleView(MatchDriver owner)
         {
@@ -72,6 +75,8 @@ namespace Starfall.Mobile.View
         {
             var match = driver.Simulation;
             var player = match.Player;
+            riverTime += dt;
+            Shader.SetGlobalFloat(RiverClock,riverTime);
             // Leave room for combat ahead and under the top HUD. Snap on recall or respawn.
             float lookAhead = Mathf.Clamp(2.65f - (player.Position.X-19)*.5f,0,2.65f);
             // On long phones, keep the opening fight above the right-hand controls.

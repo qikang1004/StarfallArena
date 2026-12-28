@@ -5,6 +5,7 @@ using System.Linq;
 using NUnit.Framework;
 using Starfall.Mobile.Core;
 using Starfall.Mobile.Input;
+using Starfall.Mobile.View;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -18,7 +19,7 @@ using UnityEngine.UI;
 
 namespace Starfall.Mobile.Tests
 {
-    public class TouchMatch
+    public partial class TouchMatch
     {
         MatchDriver game;
         [UnitySetUp] public IEnumerator Setup()
@@ -1275,10 +1276,13 @@ namespace Starfall.Mobile.Tests
             float mana=p.Mp;
             var start=Touch("Ability Q",79).position;
             game.Router.Begin(Ability.Q,79,start);
-            for(int i=0;i<15;i++) game.Advance(.1f);
+            // Check immediately after full draw, before the rival's first bolt uses the same brushes.
+            for(int i=0;i<14;i++) game.Advance(.1f);
+            game.Advance(.04f);
             Assert.AreEqual(1,p.Charge);
             int drawn=WindVertices();
             Assert.Greater(drawn,0);
+            Assert.IsTrue(uv.Any(v=>v.z>.5f && v.x<.5f && v.y<.5f),"Missing feather brush");
             game.Router.Cancel();
             game.Advance(1f/30);
             Assert.IsFalse(p.Charging);
@@ -1286,6 +1290,23 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(0,p.Cooldowns[Ability.Q]);
             Assert.AreEqual(0,WindVertices(),"Cancelled feathers and full-draw flare must clear together");
             Assert.IsFalse(game.Simulation.Effects.Any(e=>e.Kind==EffectKind.Arrow));
+
+            // The opponent is still allowed to cast. Compare the entire UV stream at the same tick
+            // against a run where the player never charged, including the rival's bolt and hit.
+            game.Advance(.06f);
+            Assert.Greater(WindVertices(),0);
+            var afterCancel=uv.ToArray();
+            game.Restart();
+            yield return Reloaded(HeroId.Gale);
+            game.enabled=false;
+            game.Simulation.Start();
+            for(int i=0;i<14;i++) game.Advance(.1f);
+            game.Advance(.04f);
+            game.Advance(1f/30);
+            game.Advance(.06f);
+            mesh=GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh;
+            WindVertices();
+            CollectionAssert.AreEqual(uv,afterCancel,"An unrelated impact must survive cancellation unchanged");
         }
 
         [UnityTest] public IEnumerator GaleDrawsReleasesRollsAndRespawns()
@@ -1304,7 +1325,7 @@ namespace Starfall.Mobile.Tests
             Assert.IsFalse(arrow.gameObject.activeSelf);
             Assert.Greater(bow.GetComponent<MeshFilter>().sharedMesh.bounds.size.y,1.7f);
             bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
-            if (record) Portrait(game.FollowCamera,body,"idle");
+            if (record) Portrait(game.FollowCamera,body,"gale/idle");
             var start=Touch("Ability Q",72).position;
             var aim=start+Vector2.right*80*game.Hud.Scale;
             game.Router.Begin(Ability.Q,72,start);
@@ -1319,7 +1340,7 @@ namespace Starfall.Mobile.Tests
             foreach(var line in new[]{upper,lower})
                 Assert.Less(Vector3.Distance(arrow.position,line.TransformPoint(Vector3.forward)),.001f);
             Assert.Greater(mesh.vertexCount,0);
-            if (record) Portrait(game.FollowCamera,body,"draw");
+            if (record) Portrait(game.FollowCamera,body,"gale/draw");
             game.Router.Release(72,aim);
             game.Advance(.1f);
             game.Advance(.05f);
@@ -1347,7 +1368,44 @@ namespace Starfall.Mobile.Tests
             Assert.IsNull(GameObject.Find("Next arrow"));
         }
 
-        static void Portrait(Camera cam,Transform body,string pose)
+        [UnityTest] public IEnumerator HeroPortraitsReuseBattleMeshes()
+        {
+            bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
+            var art=new ArenaArt(game.Garden);
+            var stage=new GameObject("Hero portraits").transform;
+            try
+            {
+                void Check(MobileHero hero,MatchSimulation match,string name)
+                {
+                    var first=art.CreateHero(hero.Team,stage,hero.Id);
+                    var second=art.CreateHero(hero.Team,stage,hero.Id);
+                    var parts=first.Root.GetComponentsInChildren<MeshFilter>(true);
+                    var copies=second.Root.GetComponentsInChildren<MeshFilter>(true);
+                    Assert.AreEqual(parts.Length,copies.Length,name);
+                    foreach(var part in parts)
+                    {
+                        Assert.AreSame(game.Garden,part.GetComponent<MeshRenderer>().sharedMaterial,name);
+                        Assert.AreEqual(IndexFormat.UInt16,part.sharedMesh.indexFormat,name);
+                    }
+                    CollectionAssert.AreEqual(parts.Select(p=>p.sharedMesh),copies.Select(p=>p.sharedMesh),name);
+                    Assert.IsTrue(first.Animate(hero,Vector3.zero,Vector3.zero,0,match.Effects));
+                    if (record) Portrait(game.FollowCamera,first.Root.Find("Body"),"heroes/"+name,2);
+                }
+                foreach(HeroId id in System.Enum.GetValues(typeof(HeroId)))
+                {
+                    var match=new MatchSimulation(id);
+                    Check(match.Player,match,id.ToString());
+                    if(id==HeroId.Starbud) Check(match.Bot,match,"Rival");
+                }
+            }
+            finally
+            {
+                Object.Destroy(stage.gameObject);
+            }
+            yield return null;
+        }
+
+        static void Portrait(Camera cam,Transform body,string path,float halfHeight=1.82f)
         {
             // Capture the actual posed meshes without the arena, shadow or HUD.
             var parts=body.GetComponentsInChildren<MeshRenderer>(true);
@@ -1363,11 +1421,11 @@ namespace Starfall.Mobile.Tests
                 cam.cullingMask=1<<30;
                 cam.targetTexture=rt;
                 cam.aspect=1;
-                cam.orthographicSize=1.82f;
+                cam.orthographicSize=halfHeight;
                 cam.clearFlags=CameraClearFlags.SolidColor;
                 cam.backgroundColor=Color.magenta;
                 cam.transform.position=body.parent.position+Vector3.up*.94f-cam.transform.forward*32;
-                Save(cam,rt,"gale/"+pose);
+                Save(cam,rt,path);
             }
             finally
             {

@@ -17,8 +17,8 @@ namespace Starfall.Mobile.View
             var eyes = part("Eyes",head,V(0,-.13f,0),GaleEyes);
             var crest = part("Crest",head,V(0,.58f,-.12f),b =>
             {
-                Lock(b,Vector3.zero,V(-.28f,.58f,-.14f),V(-.66f,.29f,.04f),.132f,Mint,0x00897D);
-                Lock(b,Vector3.zero,V(.06f,.5f,-.07f),V(.38f,.39f,.13f),.086f,0x53FFD3,Pine);
+                Lock(b,Vector3.zero,V(-.284f,.681f,-.14f),V(-.742f,.322f,.04f),.147f,Mint,0x00897D);
+                Lock(b,Vector3.zero,V(.06f,.54f,-.07f),V(.38f,.39f,.13f),.086f,0x53FFD3,Pine);
             });
             Transform Boot(int s) => part(s<0 ? "Left foot" : "Right foot",body,V(.205f*s,.42f,-.32f),b =>
             {
@@ -62,8 +62,8 @@ namespace Starfall.Mobile.View
             return new HeroMotion(root,body,head,eyes,crest,Arm(-1),Arm(1),Boot(-1),Boot(1),red,rig);
         }
 
-        // Both the crown and the bow carry the same curved, gold-edged pinions. A
-        // closed section keeps the enamel face visible from either side of the bow.
+        // Curved feathers, fins and blades share a closed section so their enamel
+        // face stays visible from either side as the hero turns.
         static void Plume(Batch b,Vector3 root,Vector3 bend,Vector3 tip,float width,int enamel,int edge,Vector3 front)
         {
             const int segments=6, sides=8;
@@ -149,9 +149,9 @@ namespace Starfall.Mobile.View
             for (int s=-1;s<=1;s+=2)
             {
                 Vector3 pin=V(.624f*s,.179f,-.551f);
-                Plume(b,pin,V(.945f*s,.528f,-.434f),V(.925f*s,1.016f,-.196f),.137f,Cream,Gold,Vector3.back);
-                Plume(b,pin,V(.995f*s,.369f,-.498f),V(1.183f*s,.731f,-.237f),.112f,Sun,Bronze,Vector3.back);
-                Plume(b,pin,V(.884f*s,.182f,-.511f),V(1.167f*s,.393f,-.304f),.087f,Cream,Gold,Vector3.back);
+                Plume(b,pin,V(.969f*s,.517f,-.434f),V(.848f*s,1.097f,-.185f),.157f,Cream,Gold,Vector3.back);
+                Plume(b,pin,V(1.008f*s,.337f,-.498f),V(1.236f*s,.809f,-.237f),.128f,Sun,Bronze,Vector3.back);
+                Plume(b,pin,V(.903f*s,.175f,-.511f),V(1.178f*s,.387f,-.304f),.087f,Mint,Jade,Vector3.back);
                 b.Orb(pin,.147f,.151f,.09f,Sun,9,6,Bronze);
                 b.Orb(pin+V(0,0,-.069f),.097f,.106f,.067f,jewel,8,5,Pine);
                 b.Orb(pin+V(-.026f,.041f,-.122f),.027f,.027f,.017f,White,6,4);
@@ -212,9 +212,9 @@ namespace Starfall.Mobile.View
                 b.Stem(elbow,arch,.097f,.076f,Pine,8);
                 b.Stem(arch,bend,.076f,.053f,Jade,8);
                 b.Stem(bend,tip,.056f,.044f,Gold,8);
-                Plume(b,bend,V(0,.998f*s,-.188f),tip+V(0,.1f*s,.237f),.074f,Sun,Bronze,Vector3.right);
-                Plume(b,elbow,V(0,.594f*s,.24f),V(0,.88f*s,.095f),.12f,Cream,Gold,Vector3.right);
-                Plume(b,elbow,V(0,.387f*s,.29f),V(0,.641f*s,.375f),.101f,Mint,Jade,Vector3.right);
+                Plume(b,bend,V(0,1.044f*s,-.188f),tip+V(0,.122f*s,.267f),.084f,Sun,Bronze,Vector3.right);
+                Plume(b,elbow,V(0,.637f*s,.327f),V(0,.926f*s,.024f),.149f,Cream,Gold,Vector3.right);
+                Plume(b,elbow,V(0,.372f*s,.306f),V(0,.64f*s,.444f),.111f,Mint,Jade,Vector3.right);
                 b.Orb(elbow,.137f,.134f,.132f,Sun,9,6,Bronze);
                 for (int side=-1;side<=1;side+=2)
                 {

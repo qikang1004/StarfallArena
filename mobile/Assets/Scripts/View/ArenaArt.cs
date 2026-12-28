@@ -16,11 +16,25 @@ namespace Starfall.Mobile.View
         static readonly Dictionary<(UnitKind, Team), Mesh> Models = new Dictionary<(UnitKind, Team), Mesh>();
         static readonly Dictionary<(Team, HeroId, string), Mesh> HeroParts = new Dictionary<(Team, HeroId, string), Mesh>();
         static Mesh[] landscape;
-
+        static Mesh floor;
         public ArenaArt(Material material) => this.material = material;
 
         public void CreateMap(Transform parent)
         {
+            if (!floor)
+            {
+                // One 64 x 48 painted field, clamped beyond the tree line for wide views.
+                var ground = new Batch();
+                var white = new Color32(255,255,255,0);
+                ground.Vertex(V(-64,-.078f,-48),Vector3.up,white);
+                ground.Vertex(V(-64,-.078f, 48),Vector3.up,white);
+                ground.Vertex(V( 64,-.078f, 48),Vector3.up,white);
+                ground.Vertex(V( 64,-.078f,-48),Vector3.up,white);
+                ground.Tri(0,1,2);
+                ground.Tri(0,2,3);
+                floor = ground.Finish("Garden floor");
+            }
+            Place(floor,parent);
             if (landscape == null || !landscape[0]) landscape = new Landscape().Build();
             foreach (Mesh region in landscape) Place(region, parent);
         }
@@ -209,16 +223,16 @@ namespace Starfall.Mobile.View
 
             public void Shadow(float size)
             {
-                // Feather in vertex colour, not a transparent second material/pass.
+                // Alpha zero samples the ground. Tint multiplies the underlying lane, water or moss.
                 Vector3 p = V(.035f, .009f, .025f);
-                int c = Vertex(p, Vector3.up, Tint(0x424861));
+                int c = Vertex(p, Vector3.up, new Color32(83,101,142,0));
                 const int n = 16;
                 for (int i = 0; i < n; i++)
                 {
                     Vector3 d = Radial(i * Tau / n) * size;
                     d.z *= .78f;
-                    int j = Vertex(p + d * .56f, Vector3.up, Tint(0x62616B));
-                    Vertex(p + d, Vector3.up, Tint(0xA4A274));
+                    int j = Vertex(p + d * .56f, Vector3.up, new Color32(139,155,186,0));
+                    Vertex(p + d, Vector3.up, new Color32(255,255,255,0));
                     int k = c + 1 + 2 * ((i + 1) % n);
                     Tri(c, k, j); Tri(j, k, k + 1); Tri(j, k + 1, j + 1);
                 }
@@ -251,24 +265,36 @@ namespace Starfall.Mobile.View
             var body = Part("Body",root,Vector3.zero,batch =>
             {
                 batch.Orb(V(0,.395f,-.12f), .39f,.21f,.32f, suit, 12, 6);
-                batch.Orb(V(0,.67f,-.08f), .39f,.35f,.34f, alternate ? suit : red ? 0xBC2943 : White, 12, 6);
+                batch.Orb(V(0,.67f,-.08f), .39f,.35f,.34f, alternate ? suit : red ? 0xBC2943 : White, 12, 6,
+                    alternate || red ? trim : 0xABCDFB);
                 batch.Drum(V(0,.46f,-.12f), .075f,.396f,.39f, trim, 12);
-                batch.Orb(V(0,.515f,-.51f), .1f,.09f,.045f, Gold);
                 if (alternate) HeroOutfit(batch,id,trim);
+                else
+                {
+                    // The collar opens onto a single raised clasp, visible below the chin.
+                    for (int s=-1;s<=1;s+=2)
+                        Plume(batch,V(0,.532f,-.524f),V(.252f*s,.59f,-.515f),V(.398f*s,.777f,-.24f),
+                            .1f,red ? 0xFF7842 : Blue,trim,Vector3.back);
+                    batch.Star(V(0,.534f,-.557f),.13f);
+                }
             });
             Transform Foot(int side) => Part(side < 0 ? "Left foot" : "Right foot",body,V(side*.223f,.35f,-.17f),batch =>
             {
                 batch.Orb(V(0,-.095f,0), .123f,.14f,.135f, Cream);
-                batch.Orb(V(0,-.255f,-.11f), .195f,.095f,.267f, White, 10, 4);
-                batch.Orb(V(0,-.189f,-.09f), .19f,.126f,.25f, suit, 10, 6);
-                batch.Orb(V(0,-.193f,-.27f), .149f,.085f,.104f, Cream, 8, 4);
-                batch.Orb(V(0,-.095f,-.186f), .092f,.031f,.029f, White, 6, 4);
+                batch.Orb(V(0,-.255f,-.11f), .202f,.092f,.291f, White, 10, 4,0x8FB1DE);
+                batch.Orb(V(0,-.189f,-.09f), .19f,.126f,.25f, suit, 10, 6,trim);
+                batch.Orb(V(0,-.193f,-.281f), .166f,.085f,.111f, Cream, 8, 4);
+                batch.Stem(V(-.085f*side,-.102f,-.182f), V(.093f*side,-.11f,-.145f),.029f,.03f,White,5);
             });
             Transform Arm(int side) => Part(side < 0 ? "Left arm" : "Right arm",body,V(side*.409f,.652f,-.104f),batch =>
             {
-                batch.Orb(Vector3.zero,.18f,.192f,.178f,red ? 0xFFAC26 : White);
-                batch.Stem(V(side*.041f,-.042f,-.018f), V(side*.153f,-.19f,-.132f), .154f,.161f, suit, 9);
-                batch.Orb(V(side*.182f,-.247f,-.174f),.16f,.17f,.16f,skin);
+                batch.Orb(Vector3.zero,.18f,.192f,.178f,alternate ? suit : red ? 0xFFAC26 : White,8,5,trim);
+                var elbow = V(side*.041f,-.042f,-.018f);
+                var wrist = V(side*.153f,-.19f,-.132f);
+                batch.Stem(elbow,wrist,.154f,.161f,suit,8);
+                batch.Stem(Vector3.Lerp(elbow,wrist,.59f),wrist,.169f,.171f,red ? Red : Blue,8);
+                batch.Stem(wrist,Vector3.LerpUnclamped(elbow,wrist,1.21f),.17f,.16f,Gold,8);
+                batch.Orb(V(side*.182f,-.247f,-.174f),.16f,.17f,.16f,skin,8,5,alternate ? trim : red ? 0xAE203D : 0xFFBE8C);
                 if (alternate) HeroWeapon(batch,id,side);
             });
             var head = Part("Head",body,V(0,1.34f,.062f),batch =>
@@ -290,12 +316,18 @@ namespace Starfall.Mobile.View
             var crest = Part("Crest",head,V(0,.6f,0),batch =>
             {
                 if (alternate) HeroCrest(batch,id);
-                else if (red) batch.Stem(V(0,-.03f,0), V(-.045f,.476f,0), .187f,0, 0xFFB31C, 8);
+                else if (red)
+                {
+                    Lock(batch,V(0,-.125f,0),V(-.23f,.236f,-.119f),V(.156f,.542f,.03f),.183f,0xFFED5A,0xF94A18);
+                    Lock(batch,V(.08f,-.046f,-.128f),V(.237f,.11f,-.178f),V(.285f,.298f,-.061f),.096f,Gold,0xE9341B);
+                }
                 else
                 {
+                    batch.Drum(V(0,.02f,0),.111f,.153f,.095f,Blue,10);
+                    batch.Drum(V(0,.122f,0),.052f,.101f,.089f,Gold,10);
                     batch.Stem(Vector3.zero, V(.044f,.279f,0), .055f,.043f, Blue, 8);
                     batch.Stem(V(.032f,.258f,0), V(.265f,.485f,0), .048f,.046f, Blue, 8);
-                    batch.Star(V(.294f,.515f,0), .248f,.18f);
+                    batch.Star(V(.294f,.515f,0), .269f,.18f);
                 }
             });
             return new HeroMotion(root,body,head,eyes,crest,Arm(-1),Arm(1),Foot(-1),Foot(1),red);
@@ -305,23 +337,52 @@ namespace Starfall.Mobile.View
         {
             for (int s = -1; s <= 1; s += 2)
             {
-                b.Orb(V(s*.715f,0,0), .13f,.242f,.22f, Blue, 10, 6);
-                b.Orb(V(s*.828f,0,0), .044f,.123f,.13f, Gold);
-                b.Orb(V(s*.48f,-.234f,-.493f), .1f,.05f,.052f, 0xFF9C92, 10, 4);
+                var hinge = V(s*.746f,.011f,-.055f);
+                Plume(b,hinge,V(s*1.032f,.142f,.023f),V(s*1.028f,.408f,.119f),.124f,White,Blue,Vector3.back);
+                Plume(b,hinge,V(s*.982f,-.021f,.028f),V(s*1.084f,.136f,.109f),.089f,Cyan,Blue,Vector3.back);
+                b.Orb(hinge,.142f,.258f,.222f,Blue,10,6,0x102E8B);
+                b.Orb(hinge+V(s*.077f,.012f,-.156f),.084f,.128f,.072f,0xFFF067,8,5,0xF98720);
+                b.Orb(V(s*.48f,-.234f,-.493f), .11f,.054f,.062f, 0xFF9C92, 10, 4);
             }
         }
 
         static void StarEye(Batch b)
         {
-            // Concentric curved lens: navy rim, porcelain white, azure iris, deep pupil.
-            b.Orb(V(0,.042f,-.606f), .452f,.452f,.163f, 0x17357D, 20, 10);
-            b.Orb(V(0,.032f,-.637f), .419f,.42f,.163f, White, 20, 10);
-            b.Orb(V(0,.042f,-.747f), .329f,.342f,.129f, Ink, 18, 10);
-            b.Orb(V(0,.029f,-.775f), .302f,.317f,.126f, 0x1444ED, 18, 10, 0x3EEDFF);
-            b.Orb(V(0,.071f,-.846f), .217f,.238f,.108f, 0x0D1742, 16, 8, 0x183682);
-            b.Orb(V(-.096f,.187f,-.922f), .089f,.089f,.041f, White, 10, 6);
-            b.Orb(V(.143f,.01f,-.925f), .042f,.042f,.025f, White, 8, 4);
-            b.Star(V(.116f,-.141f,-.894f), .059f,-.18f);
+            // One continuous convex lens instead of five mostly hidden spheres.
+            const int sides = 28;
+            int previous = -1;
+            void Ring(float radius, float depth, int top, int bottom)
+            {
+                int first = 0;
+                for (int i=0;i<sides;i++)
+                {
+                    float angle = Tau*i/sides;
+                    var d = V(Mathf.Cos(angle),Mathf.Sin(angle),0);
+                    var n = (d*(radius*radius*4)+Vector3.back*.67f).normalized;
+                    int at = b.Vertex(V(0,.039f,-depth)+d*radius,n,Color32.Lerp(Tint(bottom),Tint(top),.5f+.5f*d.y));
+                    if (i==0) first=at;
+                    if (previous<0) continue;
+                    int j=(i+1)%sides;
+                    b.Tri(previous+i,at,previous+j);
+                    b.Tri(at,first+j,previous+j);
+                }
+                previous = first;
+            }
+            Ring(.447f,.453f,Ink,Ink);
+            Ring(.464f,.621f,0x132455,0x184599);
+            Ring(.425f,.673f,0x152455,0x1A539A);
+            Ring(.417f,.68f,White,0xBCDDFD);
+            Ring(.35f,.744f,White,White);
+            Ring(.339f,.75f,Ink,0x1641AC);
+            Ring(.309f,.78f,0x081A68,0x009AEC);
+            Ring(.293f,.804f,0x0F45FC,0x64FFFF);
+            Ring(.22f,.891f,0x0B36D1,0x17CFFF);
+            Ring(.211f,.895f,0x0C1641,0x103685);
+            int center = b.Vertex(V(0,.039f,-.964f),Vector3.back,Tint(0x070F39));
+            for (int i=0;i<sides;i++) b.Tri(center,previous+(i+1)%sides,previous+i);
+            b.Orb(V(-.096f,.181f,-.923f), .09f,.09f,.046f, White, 10, 6);
+            b.Orb(V(.143f,.01f,-.928f), .042f,.042f,.025f, White, 8, 4);
+            b.Star(V(.115f,-.128f,-.908f), .067f,-.18f);
         }
 
         static void FireEyes(Batch batch)
@@ -341,12 +402,15 @@ namespace Starfall.Mobile.View
             for (int s = -1; s <= 1; s += 2)
             {
                 b.Orb(V(.677f*s,.005f,0), .197f,.21f,.193f, 0xB52647);
-                Vector3 bend = V(.735f*s,.691f,.016f);
-                b.Stem(V(.48f*s,.35f,.024f), bend, .222f,.122f, Plum, 9);
-                b.Stem(bend, V(.793f*s,.947f,-.047f), .128f,0, Gold, 9);
+                Vector3 bend = V(.807f*s,.655f,.016f);
+                b.Stem(V(.48f*s,.35f,.024f),bend,.242f,.146f,Plum,9);
+                b.Orb(bend,.148f,.144f,.147f,Plum,8,4);
+                b.Stem(bend,V(.825f*s,.741f,-.01f),.157f,.137f,0xFF8525,9);
+                b.Stem(V(.825f*s,.737f,-.01f),V(.736f*s,1.016f,-.09f),.137f,0,0xFFDB46,9);
                 b.Stem(V(.098f*s,.071f,-.72f), V(.47f*s,.231f,-.568f), .067f,.051f, Plum, 8);
                 b.Stem(V(.101f*s,-.392f,-.601f), V(.122f*s,-.51f,-.591f), .049f,0, White);
-                b.Stem(V(.113f*s,.513f,0), V(.26f*s,.866f,0), .118f,0, 0xFF8625);
+                Plume(b,V(.382f*s,-.243f,-.573f),V(.551f*s,-.202f,-.508f),V(.681f*s,-.041f,-.326f),
+                    .054f,0xFFE15A,0xFF8525,Vector3.back);
             }
             b.Star(V(0,.368f,-.608f), .111f);
         }
@@ -428,15 +492,30 @@ namespace Starfall.Mobile.View
                 if (!home) b.Stem(d*.846f+V(0,.676f,0), d*.76f+V(0,1.29f,0), .098f,.077f, Slate);
             }
 
-            // Two-tone facets and a narrow equatorial gold band on the power crystal.
+            // Swept enamel wings distinguish the home shrine from a forward tower.
+            for (int side=-1; side<=1; side+=2)
+            {
+                var socket=V(side*r*.71f,deck+.19f,-.18f);
+                var elbow=V(side*r*1.32f,deck+.42f,-.11f);
+                var fin=V(side*r*(home ? 1.23f : 1.06f),deck+(home ? 1.56f : .87f),.04f);
+                Plume(b,socket,elbow,fin,r*.169f,glow,dark,Vector3.back);
+                if (home) Plume(b,socket,elbow+V(.29f*side,-.31f,0),fin+V(.64f*side,-.64f,.13f),
+                    .174f,Cream,Gold,Vector3.back);
+            }
+
+            // A pale inner facet reflects the primary light without washing out team colour.
             float belt = home ? 2.36f : 2.22f, width = home ? .899f : .555f;
             Vector3 tip = V(0,home ? 3.6f : 2.84f,0), bottom = V(0,deck+.159f,0);
             for (int i = 0; i < 8; i++)
             {
                 Vector3 a = Radial(i*Tau/8)*width + V(0,belt,0);
                 Vector3 d = Radial((i+1)*Tau/8)*width + V(0,belt,0);
-                b.Face(a, tip, d, i % 3 == 0 ? glow : accent);
-                b.Face(bottom, a, d, i % 2 == 0 ? dark : accent);
+                var ridge=Vector3.Lerp((a+d)*.5f,tip,.46f);
+                ridge+=Radial((i+.5f)*Tau/8)*(.12f*width);
+                b.Face(a,tip,ridge,i%3==0 ? Cream : glow);
+                b.Face(ridge,tip,d,i%2==0 ? glow : accent);
+                b.Face(a,ridge,d,i%3==0 ? glow : accent);
+                b.Face(bottom,a,d,i%2==0 ? dark : accent);
             }
             b.Drum(V(0,belt-.052f,0), .088f,width+.029f,width+.029f, Gold, 8);
             b.FaceCamera(V(0,belt+.018f,-width-.019f), 26);
@@ -459,21 +538,12 @@ namespace Starfall.Mobile.View
 
             public Mesh[] Build()
             {
-                Grass();
                 River();
-                for (int z = -14; z <= 14; z += 14)
+                for (int z = -14; z <= 14; z += 14) Bridge(z);
+                for (int x = -9; x <= 9; x += 18)
                 {
-                    Lane(V(-16,0,z), V(-3,0,z));
-                    Lane(V(3,0,z), V(16,0,z));
-                    Bridge(z);
-                    for (int s = -1; s <= 1; s += 2)
-                    {
-                        Lane(V(s*25,0,0), V(s*16,0,z));
-                        Plaza(V(s*16,0,z), 2.39f, s < 0 ? Blue : Red);
-                        if (z == 0) Plaza(V(s*25,0,0), 3.77f, s < 0 ? Blue : Red);
-                        else Camp(V(s*9,0,z*.5f));
-                    }
-                    if (z != 0) Plaza(V(0,0,Mathf.Sign(z)*9), 2.21f, 0x9968D3);
+                    Camp(V(x,0,7));
+                    Camp(V(x,0,-7));
                 }
                 Garden();
                 RiverGardens();
@@ -483,170 +553,53 @@ namespace Starfall.Mobile.View
                 return meshes;
             }
 
-            static Color32 Meadow(Vector3 p)
-            {
-                float t = Mathf.PerlinNoise(p.x*.16f+63, p.z*.16f+43);
-                return Color32.Lerp(Tint(0x259e68), Tint(0xc5ee55), Mathf.Clamp01(t * 1.32f - .15f));
-            }
-
-            void Grass()
-            {
-                for (int x = -52; x < 52; x += 2)
-                for (int z = -36; z < 36; z += 2)
-                {
-                    Vector3 p = V(x,-.078f,z), u = V(2,0,0), v = V(0,0,2);
-                    Batch b = At(p);
-                    int i = b.Vertex(p, Vector3.up, Meadow(p));
-                    b.Vertex(p+v, Vector3.up, Meadow(p+v));
-                    b.Vertex(p+v+u, Vector3.up, Meadow(p+v+u));
-                    b.Vertex(p+u, Vector3.up, Meadow(p+u));
-                    b.Tri(i,i+1,i+2); b.Tri(i,i+2,i+3);
-                }
-                for (int i = 0; i < 2200; i++)
-                {
-                    Vector3 p = V(Range(-31,31),Range(-.074f,-.069f),Range(-22,22));
-                    float r = Range(.049f,.212f);
-                    At(p).Disc(p,r,r*.49f,Chance(.5f) ? 0xA6DE5D : 0x6EC759, 5);
-                }
-            }
-
-            static float Stream(float z) => .43f*Mathf.Sin(z*.45f) + .19f*Mathf.Sin(z*1.35f);
-
             void River()
             {
-                float[] widths = { -2.78f,-2.41f,-2.3f,-2.2f,-1.84f,-1.52f,0,1.52f,1.84f,2.2f,2.3f,2.41f,2.78f };
-                int[] shades = { 0x77C65B,0x3DAD78,0xB1F6C0,0xDEFFF1,0x65E8D8,0x30CDCF,0x21AFCC };
-                for (int z = -36; z < 36; z++)
+                for (int z=-23; z<=23; z++)
                 {
-                    Batch b = At(V(0,0,z));
-                    int start = 0;
-                    for (int i = 0; i < widths.Length; i++)
-                    {
-                        Color32 tint = Tint(shades[Mathf.Min(i, widths.Length-1-i)]);
-                        int j = b.Vertex(V(Stream(z)+widths[i],-.06f,z), Vector3.up, tint);
-                        b.Vertex(V(Stream(z+1)+widths[i],-.06f,z+1), Vector3.up, tint);
-                        if (i != 0) { b.Tri(start,start+1,j+1); b.Tri(start,j+1,j); }
-                        start = j;
-                    }
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float t = z + Range(0,1);
-                        Vector3 p = V(Stream(t)+Range(-2,2),Range(-.056f,-.05f),t);
-                        b.Disc(p,Range(.07f,.31f),Range(.012f,.046f),Chance(.22f) ? 0xEDFFF9 : 0x76EBE5, 6);
-                    }
-                    if (Mathf.Abs(z) <= 2 || Mathf.Abs(Mathf.Abs(z)-14) <= 2) continue;
+                    float lane = Mathf.Abs(z);
+                    if (lane < 3 || Mathf.Abs(lane-14)<3 || Mathf.Abs(lane-9)<2) continue;
+                    float t = z+Range(-.22f,.22f);
                     int side = Chance(.5f) ? -1 : 1;
-                    Vector3 bank = V(Stream(z)+side*2.22f,-.043f,z);
-                    b.Orb(bank,.314f,.151f,.23f, 0xB2D2B1, 7, 4, 0x547886);
-                    Vector3 pad = bank - V(.7f*side,0,.3f);
-                    b.Disc(pad,.251f,.191f,0x3FAE71, 9);
-                    b.Disc(pad+V(-.028f,.006f,.024f),.217f,.174f,0xAAE755, 9);
-                    if (Chance(.55f)) Flower(b,pad,0xFF97B2);
-                }
-            }
-
-            // Chamfer the corners of the pavers and bridge boards in the ground plane.
-            static void Tile(Batch b, Vector3 p, Vector3 u, Vector3 v, int color)
-            {
-                Vector3 a = u*.82f, d = v*.79f;
-                b.Quad(p-a-v,p-a+v,p+a+v,p+a-v,color);
-                b.Quad(p-u-d,p-u+d,p-a+v,p-a-v,color);
-                b.Quad(p+a-v,p+a+v,p+u+d,p+u-d,color);
-            }
-
-            void Lane(Vector3 from, Vector3 to)
-            {
-                Vector3 along = (to-from).normalized, across = Vector3.Cross(along,Vector3.up);
-                float length = (to-from).magnitude;
-                Batch b = At((from+to)*.5f);
-                for (int i = 0; i < 4; i++)
-                {
-                    Vector3 w = across * (i == 0 ? 2.36f : i == 1 ? 2.16f : i == 2 ? 2.04f : 1.89f);
-                    Vector3 y = V(0,-.052f+i*.006f,0);
-                    b.Quad(from-w+y,from+w+y,to+w+y,to-w+y,
-                        i == 0 ? 0x96C75A : i == 1 ? 0xC9C874 : i == 2 ? 0xE3C17C : 0xF0D598);
-                }
-                for (int row = -2; row <= 2; row++)
-                {
-                    for (float t = Range(0,.72f); t < length;)
-                    {
-                        float w = Range(.82f,1.38f);
-                        Vector3 p = from + along*(t+w*.5f) + across*(row*.715f) + V(0,-.028f,0);
-                        if (t+w < length && Chance(row == 0 ? .43f : .68f))
-                            Tile(b,p,along*(w*.48f),across*.325f,Chance(.5f) ? 0xF9E5AE : 0xF6DB9C);
-                        t += w;
-                    }
-                }
-                for (int i = 0; i < length*7; i++)
-                {
-                    Vector3 p = from+along*Range(0,length)+across*Range(-2.22f,2.22f)+V(0,-.023f,0);
-                    b.Disc(p,Range(.033f,.107f),.038f,Chance(.5f) ? 0xE3BE79 : 0xFFF1BC, 5);
-                }
-            }
-
-            static void Sun(Batch b, Vector3 p, float r)
-            {
-                for (int i = 0; i < 16; i++)
-                {
-                    Vector3 a = Radial(i*Tau/16)*(i%2 == 0 ? r : r*.39f);
-                    Vector3 d = Radial((i+1)*Tau/16)*(i%2 != 0 ? r : r*.39f);
-                    b.Face(p,p+d,p+a,i%2 == 0 ? 0xFFBB40 : 0xFFEC82);
+                    float center = .43f*Mathf.Sin(t*.45f)+.19f*Mathf.Sin(t*1.35f);
+                    var bank = V(center+side*2.27f,-.049f,t);
+                    Batch b = At(bank);
+                    b.Orb(bank,.38f,Range(.12f,.26f),.29f,0xA7C4AB,7,4,0x395870);
+                    b.Orb(bank+V(-.24f*side,0,.26f),.195f,.11f,.17f,0x659787,6,3);
+                    var pad = bank-V(Range(.45f,.9f)*side,0,.39f);
+                    b.Disc(pad,.32f,.238f,0x216764,10);
+                    b.Disc(pad+V(-.04f,.006f,.035f),.277f,.201f,0x83C462,10);
+                    if (Chance(.6f)) Flower(b,pad,0xFF9DB1);
                 }
             }
 
             void Bridge(int z)
             {
-                Vector3 p = V(0,-.021f,z);
-                Batch b = At(p);
-                Tile(b,p,V(3.29f,0,0),V(0,0,2.18f),0x924D36);
-                for (int i = -6; i <= 6; i++)
+                Batch b = At(V(0,0,z));
+                for (int s=-1; s<=1; s+=2)
+                for (int i=-1; i<=1; i+=2)
                 {
-                    Vector3 plank = p+V(i*.5f,.006f,0);
-                    Tile(b,plank,V(.236f,0,0),V(0,0,Range(2.06f,2.16f)),i%2 == 0 ? 0xEFAD5E : 0xF8C376);
-                    for (int s = -1; s <= 1; s += 2)
-                    {
-                        b.Disc(plank+V(0,.004f,1.72f*s),.051f,.051f,0x985735,6);
-                        if (i%3 != 0) continue;
-                        Vector3 post = plank+V(0,0,2.035f*s);
-                        b.Drum(post,.255f,.145f,.121f,0x984C37,8);
-                        b.Drum(post+V(0,.248f,0),.073f,.144f,.144f,Gold,8);
-                        b.Drum(post+V(0,.319f,0),.065f,.116f,.081f,i < 0 ? Blue : i > 0 ? Red : Cream,8);
-                    }
+                    // Flared, low lanterns leave the centre and exits open to passing units.
+                    var p = V(i*2.69f,-.064f,z+s*1.95f);
+                    int frame = i < 0 ? 0x345590 : 0x9D4556;
+                    b.Drum(p,.14f,.27f,.224f,0x3C4258,8);
+                    b.Drum(p+V(0,.135f,0),.18f,.226f,.158f,frame,8);
+                    b.Drum(p+V(0,.309f,0),.06f,.21f,.21f,0xE7AF52,8);
+                    b.Orb(p+V(0,.417f,0),.148f,.192f,.148f,0xFFF6C8,8,5,i<0 ? 0x57CADD : 0xFC986B);
+                    b.Drum(p+V(0,.516f,0),.172f,.181f,0,frame,6);
+                    b.Orb(p+V(0,.687f,0),.07f,.092f,.07f,Gold,6,3);
                 }
-                b.Disc(p+V(0,.011f,0),1.14f,1.14f,0xA9673D,24);
-                b.Disc(p+V(0,.015f,0),1.06f,1.06f,0xFFF2CC,24);
-                Sun(b,p+V(0,.019f,0),.96f);
-            }
-
-            void Plaza(Vector3 p, float r, int accent)
-            {
-                Batch b = At(p);
-                b.Disc(p+V(0,-.019f,0),r,r,0x787B87,32);
-                b.Disc(p+V(0,-.015f,0),r*.967f,r*.967f,0xFFF4CA,32);
-                b.Disc(p+V(0,-.011f,0),r*.83f,r*.83f,accent,32);
-                b.Disc(p+V(0,-.007f,0),r*.795f,r*.795f,0xEBD8AE,32);
-                for (int i = 0; i < 16; i++)
-                {
-                    Vector3 d = Radial(i*Tau/16)*r;
-                    Vector3 t = Vector3.Cross(d,Vector3.up);
-                    Vector3 mid = p + d*.9f + V(0,-.009f,0);
-                    b.Quad(mid-d*.061f,mid+t*.05f,mid+d*.061f,mid-t*.05f,i%2 == 0 ? accent : Gold);
-                }
-                Sun(b,p+V(0,-.003f,0),r*.73f);
             }
 
             void Camp(Vector3 p)
             {
-                Batch b = At(p);
-                b.Disc(p+V(0,-.056f,0),2.33f,1.94f,0x63B75D,17);
-                b.Disc(p+V(0,-.05f,0),2.11f,1.74f,0xC8DC77,17);
-                b.Disc(p+V(0,-.044f,0),1.864f,1.54f,0xF2D28B,17);
-                for (int i = 0; i < 14; i++)
+                Batch b=At(p);
+                for(int i=0;i<13;i++)
                 {
-                    Vector3 d = Radial(i*Tau/14);
-                    Vector3 q = p+V(d.x*2.055f,-.037f,d.z*1.69f);
-                    if (i%4 == 0) Bush(b,q,.456f);
-                    else b.Orb(q,.246f,Range(.081f,.18f),.2f,0xCBC6FF,6,4,0x7D74B9);
+                    var d=Radial((i+Range(-.14f,.14f))*Tau/13);
+                    var q=p+V(d.x*2.16f,-.053f,d.z*1.74f);
+                    if(i%4==0) Bush(b,q,Range(.36f,.57f));
+                    else b.Orb(q,Range(.19f,.36f),Range(.09f,.22f),.23f,0xB7B7C9,6,4,0x635F90);
                 }
             }
 
@@ -664,12 +617,12 @@ namespace Starfall.Mobile.View
 
             void Bush(Batch b, Vector3 p, float r)
             {
-                b.Disc(p,r*1.49f,r*.85f,0x429557,9);
+                b.Disc(p,r*1.49f,r*.85f,0x317B5B,9);
                 for (int i = -1; i <= 1; i++)
                 {
                     float h = i == 0 ? r*.59f : r*.4f;
                     b.Orb(p+V(i*r*.665f,.034f,Range(-.09f,.09f)),r*.709f,h,r*.62f,
-                        Chance(.5f) ? 0xACED4B : 0x78DB47,7,4,0x167C52);
+                        Chance(.5f) ? 0xA1D059 : 0x71C665,7,4,0x1C664F);
                 }
             }
 
@@ -680,12 +633,12 @@ namespace Starfall.Mobile.View
                 if (Chance(.32f))
                 {
                     b.Drum(p+V(0,.54f*r,0),1.38f*r,r,0,0x189468,8);
-                    b.Drum(p+V(0,1.14f*r,0),1.29f*r,.801f*r,0,0x37C779,8);
-                    b.Drum(p+V(0,1.768f*r,0),1.159f*r,.601f*r,0,0x85E363,8);
+                    b.Drum(p+V(0,1.14f*r,0),1.29f*r,.801f*r,0,0x42AC72,8);
+                    b.Drum(p+V(0,1.768f*r,0),1.159f*r,.601f*r,0,0x8ED26B,8);
                     return;
                 }
                 bool bloom = Chance(.087f);
-                int leaf = bloom ? 0xFFAFBB : Chance(.5f) ? 0x8BE43F : 0x47D576;
+                int leaf = bloom ? 0xFFAFBB : Chance(.5f) ? 0x81BC46 : 0x48B579;
                 int shade = bloom ? 0xCD557C : 0x107353;
                 b.Orb(p+V(0,1.324f*r,0),r,r*.97f,r,leaf,8,5,shade);
                 b.Orb(p+V(-.296f,1.964f,.05f)*r,r*.751f,r*.726f,r*.741f,leaf,7,4,shade);
@@ -698,7 +651,7 @@ namespace Starfall.Mobile.View
             void Garden()
             {
                 // Reflect into one quadrant to keep all lane and camp clearances identical.
-                for (int i = 0; i < 2500; i++)
+                for (int i = 0; i < 1450; i++)
                 {
                     Vector3 p = V(Range(-29,29),Range(-.065f,-.058f),Range(-21,21));
                     float x = Mathf.Abs(p.x), z = Mathf.Abs(p.z);
@@ -713,18 +666,18 @@ namespace Starfall.Mobile.View
                         for (int j = -1; j <= 1; j++)
                         {
                             Vector3 tip = p+V(j*.148f,Range(.139f,.29f),.085f);
-                            b.Face(p+V(-.074f,0,0),tip,p+V(.074f,0,0),j == 0 ? 0xDEF66A : 0x4FAE48);
+                            b.Face(p+V(-.074f,0,0),tip,p+V(.074f,0,0),j == 0 ? 0xB9D966 : 0x529B46);
                         }
                         if (Chance(.27f)) Flower(b,p,Chance(.58f) ? 0xFFFDE0 : Chance(.5f) ? 0xFF87A9 : 0xFFF140);
                     }
                 }
-                for (float x = -51; x < 52; x += 2.76f)
-                for (float z = -35; z < 36; z += 2.64f)
+                for (float x = -51; x < 52; x += 3.24f)
+                for (float z = -35; z < 36; z += 3.15f)
                 {
                     Vector3 p = V(x+Range(-.72f,.72f),Range(-.072f,-.063f),z+Range(-.69f,.69f));
                     if (Mathf.Abs(p.x) < 3.1f || (Mathf.Abs(p.x) < 30 && Mathf.Abs(p.z) < 22)) continue;
                     Batch b = At(p);
-                    float r = Range(1.15f,1.93f);
+                    float r = Range(1.42f,2.12f);
                     if (Chance(.85f)) Tree(b,p,r);
                     else b.Orb(p,r,r*.702f,r*.806f,0xB2C4C9,7,4,0x546287);
                     if (Chance(.54f)) Bush(b,p+V(.82f,.006f,-.97f),Range(.75f,1.17f));
@@ -740,26 +693,34 @@ namespace Starfall.Mobile.View
                     foreach (Vector3 center in new[] { V(5.15f*x,-.048f,z*5.6f), V(12.7f*x,-.048f,z*4.8f), V(5*x,-.048f,z*10.4f) })
                     {
                         Batch b=At(center);
-                        b.Disc(center,1.87f,1.14f,0x43a653,15);
-                        b.Disc(center+V(0,.003f,0),1.55f,1,0x277e4c,14);
+                        b.Disc(center,1.87f,1.14f,0x3B935A,15);
+                        b.Disc(center+V(0,.003f,0),1.55f,1,0x22694E,14);
                         for (int s=-1;s<=1;s++)
                         {
                             var stone=center+V(.8f*s,.013f,Range(-.24f,.2f));
-                            float h=Range(.48f,.95f);
+                            float h=Range(.36f,.71f);
                             b.Orb(stone,.72f,h,.67f,0xa4b9af,7,4,0x364761);
-                            b.Orb(stone+V(0,.82f*h,0),.6f,.21f,.49f,0xbded42,7,4,0x168c4b);
+                            b.Orb(stone+V(0,.82f*h,0),.6f,.21f,.49f,0x96C84C,7,4,0x168c4b);
                             Bush(b,stone+V(.22f,.028f,-.65f),Range(.43f,.72f));
                         }
-                        for (int i=0;i<20;i++)
+                        // Fans grow out from the stones. The broad midrib catches the sun.
+                        for (int i=0;i<12;i++)
                         {
-                            var angle=Radial(Tau*i/20);
-                            var root=center+V(angle.x*1.73f,.045f,angle.z*1.08f);
-                            if(i%3==0) Flower(b,root,Chance(.5f)?0xff8ab8:0xfff8ab);
-                            else for(int k=-1;k<=1;k++)
+                            float bearing=Tau*(i+Range(-.28f,.28f))/12;
+                            var angle=Radial(bearing);
+                            var root=center+V(angle.x*1.41f,.045f,angle.z*.81f);
+                            if(i%3==0) Flower(b,root+angle*.48f,Chance(.5f)?0xFF8AB8:0xFFF8AB);
+                            for(int k=-1;k<=1;k++)
                             {
-                                float h=Range(.3f,.74f);
-                                Vector3 tip=root+V(.32f*k,h,.18f);
-                                b.Face(root+V(-.11f,0,0),tip,root+V(.11f,0,0),k==0?0xcdf650:0x69ce38);
+                                var d=Radial(bearing+k*.61f);
+                                var mid=root+d*.28f+Vector3.up*Range(.27f,.44f);
+                                var side=Vector3.Cross(d,Vector3.up)*.15f;
+                                var ridge=mid+Vector3.up*.11f;
+                                var tip=root+d*Range(.51f,.82f)+Vector3.up*Range(.13f,.37f);
+                                b.Face(root,mid+side,ridge,0x449551);
+                                b.Face(mid+side,tip,ridge,0x8ABF4C);
+                                b.Face(tip,mid-side,ridge,0xB6D65C);
+                                b.Face(mid-side,root,ridge,0x6BB345);
                             }
                         }
                     }
