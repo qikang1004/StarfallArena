@@ -26,30 +26,37 @@ namespace Starfall.Mobile.Input
         BattleView view;
         BattleEffects effects;
         bool finished;
+        // Consumed once by the replacement scene. An unrelated scene load starts with Starbud.
+        static HeroId nextHero, nextOpponent;
 
         void Start()
         {
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
-            Simulation = new MatchSimulation();
+            Simulation = new MatchSimulation(nextHero,nextOpponent);
+            nextHero = nextOpponent = HeroId.Starbud;
             Router.Driver = this;
             Audio = GetComponent<AudioSource>();
             Audio.mute = PlayerPrefs.GetInt("starfall.mute", 0) == 1;
             Hud.Initialize(this);
             view = new BattleView(this);
-            effects = new BattleEffects(transform, Strokes, Audio);
+            effects = new BattleEffects(transform, Strokes, Audio, Simulation, view);
             Simulation.Hit += OnHit;
+            Simulation.Spell += view.Cast;
             Simulation.Spell += effects.Spell;
+            Simulation.Cue += effects.Cue;
             view.Render(0);
             Hud.Refresh(0);
         }
 
         void Update()
         {
-            if (Simulation == null || finished) return;
+            if (Simulation == null) return;
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
-                if (Router.Pending.HasValue) Router.Cancel();
+                if (Hud.ChoosingHero) Hud.BackFromHeroes();
+                else if (finished) return;
+                else if (Router.Pending.HasValue) Router.Cancel();
                 else if (Simulation.Paused) Resume();
                 else Pause();
             }
@@ -57,11 +64,11 @@ namespace Starfall.Mobile.Input
 
         // EventSystem processes UI in Update. Sample and render afterwards so touches
         // do not wait an extra frame depending on the order of MonoBehaviour.Update.
-        void LateUpdate()
+        void LateUpdate() => Advance(Mathf.Min(.15f,Time.unscaledDeltaTime));
+
+        public void Advance(float dt)
         {
-            if (Simulation == null || finished) return;
-            if (Simulation.Paused) return;
-            float dt = Mathf.Min(.15f, Time.unscaledDeltaTime);
+            if (Simulation == null || finished || Simulation.Paused || dt <= 0) return;
             var axis = Stick.Value;
             var player = Simulation.Player;
             if (axis.sqrMagnitude > 0 && player.IsAlive) Simulation.Start();
@@ -74,9 +81,14 @@ namespace Starfall.Mobile.Input
                 else if (axis == Vector2.zero && player.Target == null && target != null) Simulation.Attack(target);
             }
             Simulation.Step(dt, MovementAxis);
-            if (!player.IsAlive) ClearInput();
-            effects.Tick(player.Position, dt);
+            Router.CheckInterrupted();
+            if (!player.IsAlive)
+            {
+                ClearInput();
+                Stick.ResetFacing();
+            }
             view.Render(dt);
+            effects.Tick(RenderPosition, player.RecallTime, dt);
             // The normal counter throttle must not leave a dead crystal at 1% forever.
             Hud.Refresh(Simulation.Winner.HasValue ? 0 : dt);
             if (Simulation.Winner.HasValue)
@@ -93,26 +105,54 @@ namespace Starfall.Mobile.Input
         public Unit AbilityTarget(Ability ability)
         {
             var p = Simulation.Player;
-            float range = MobileHero.RangeFor(ability);
-            if (p.CanHit(selected) && p.Near(selected.Position, range + selected.Radius)) return selected;
+            var spec = p.Skill(ability);
+            if (spec.Aim == AimMode.Self) return null;
+            if (spec.Aim == AimMode.Homing) return p.FindTarget(ability,p.Position);
+            float range = p.SkillRange(ability);
+            bool Reachable(Unit u)
+            {
+                if (!p.CanHit(u)) return false;
+                if (p.Id == HeroId.Gale && ability == Ability.R)
+                {
+                    var center = p.CastLimit(ability,u.Position);
+                    return u.Near(p.VolleyFocus(center), MobileHero.VolleyRadius + u.Radius*.4f);
+                }
+                float edge = spec.Aim == AimMode.Ground ? spec.Radius + u.Radius*.4f : 0;
+                return p.Near(u.Position, range + edge);
+            }
+            // Target spells must respect their own eligibility (e.g. a hero-only execution).
+            if (spec.Aim == AimMode.Target)
+            {
+                if (Reachable(selected) && p.FindTarget(ability,selected.Position,selected) == selected) return selected;
+                if (Reachable(Simulation.Bot)) return Simulation.Bot;
+                if (p.Id == HeroId.Dusk) return null;
+            }
+            if (Reachable(selected)) return selected;
             Unit best = null;
             float distance = float.MaxValue;
-            foreach (var unit in Simulation.Units)
+            int priority = int.MaxValue;
+            var units = Simulation.Units;
+            for (int i=0;i<units.Count;i++)
             {
-                if (!p.CanHit(unit) || !p.Near(unit.Position, range + unit.Radius)) continue;
+                var unit=units[i];
+                if (!Reachable(unit)) continue;
                 // A selected target wins above. Otherwise favor a reachable enemy hero.
+                int rank = unit.Kind == UnitKind.Hero ? 0 : unit.Team == Team.Neutral ? 2 : 1;
                 float score = (unit.Position-p.Position).LengthSquared;
-                if (unit.Kind == UnitKind.Hero) score -= (range+2)*(range+2);
-                if (score >= distance) continue;
+                if (rank > priority || rank == priority && score >= distance) continue;
                 best = unit;
                 distance = score;
+                priority = rank;
             }
             return best;
         }
 
+        internal Unit Pick(Vector2 screen) => view.Pick(screen);
+
         public void SelectAt(Vector2 screen)
         {
-            if (!Ready || Router.Pending.HasValue) return;
+            if (!Ready) return;
+            if (Router.Pending.HasValue) { Router.PickTarget(view.Pick(screen)); return; }
             selected = view.Pick(screen);
             if (selected == null) { Simulation.StopAttack(); return; }
             if (selected.Protected)
@@ -126,26 +166,46 @@ namespace Starfall.Mobile.Input
 
         public void Attack()
         {
-            if (!Ready) return;
+            if (!Ready || Simulation.Player.Rolling) return;
+            if (Router.WaitingForPick) Router.Cancel();
             Simulation.Start();
             if (!Simulation.Attack(Target)) Hud.Toast("附近没有目标，点选敌人可追击");
         }
 
         public bool CanCast(Ability slot)
         {
-            if (!Ready || Simulation.Player.Rank(slot) == 0) return false;
+            if (!Ready || Simulation.Player.Rolling || Simulation.Player.Rank(slot) == 0) return false;
             var p = Simulation.Player;
-            if (p.Cooldowns[slot] > 0) Hud.Toast("技能冷却中");
-            else if (p.Mp < MobileHero.CostFor(slot)) Hud.Toast("法力不足");
-            else return true;
+            if (p.CanPay(slot)) return true;
+            if (p.IsRooted && p.RequiresMovement(slot)) Hud.Toast("禁锢中，无法位移");
+            else if (p.Cooldowns[slot] > 0) Hud.Toast("技能冷却中");
+            else Hud.Toast("法力不足");
             return false;
         }
 
-        public void Cast(Ability slot, Vec2 aim)
+        public void Cast(Ability slot, Vec2 aim, Unit target = null)
         {
             if (!CanCast(slot)) return;
+            var p = Simulation.Player;
+            var mode = p.Skill(slot).Aim;
+            if (mode == AimMode.Target || mode == AimMode.Homing)
+            {
+                target = p.FindTarget(slot,aim,target);
+                if (target == null) { Hud.Toast("没有可锁定的目标"); return; }
+                aim = target.Position;
+            }
+            if (p.Blocked(slot, p.CastLimit(slot, aim)))
+            {
+                Hud.Toast("路径受阻，请调整落点");
+                return;
+            }
+            bool returning = p.CanReturn && slot == Ability.E;
             Simulation.Start();
-            if (Simulation.Cast(slot, aim)) Hud.Toast(MobileHud.Abilities[(int)slot], .7f);
+            if (Simulation.Cast(slot,aim,target))
+            {
+                if (p.Id == HeroId.Gale && slot == Ability.W) selected = target;
+                Hud.Toast(returning ? "返回星门" : Hud.SkillName(slot), .7f);
+            }
         }
 
         public void Recall()
@@ -157,12 +217,13 @@ namespace Starfall.Mobile.Input
             Simulation.Recall();
         }
 
-        void OnHit(Unit attacker, Unit victim, float damage)
+        void OnHit(CombatHit hit)
         {
-            effects.Hit(attacker, victim, damage);
-            view.Impact(attacker, victim, damage);
+            effects.Hit(hit);
+            view.Impact(hit);
+            var victim = hit.Victim;
             if (victim.IsAlive) return;
-            if (victim == Simulation.Bot) Hud.Toast("击败焰角！", 1.8f);
+            if (victim == Simulation.Bot) Hud.Toast("击败"+Hud.BotName+"！", 1.8f);
             if (victim.Kind == UnitKind.Tower) Hud.Toast(victim.Team == Team.Blue ? "我方防御塔被摧毁" : "敌方防御塔已摧毁，进攻水晶！", 2);
         }
 
@@ -186,7 +247,31 @@ namespace Starfall.Mobile.Input
             Hud.Close();
             Simulation.Paused = false;
         }
-        public void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        public void ChooseHero()
+        {
+            if (Hud.ChoosingHero) return;
+            ClearInput();
+            Simulation.Paused = true;
+            Hud.ShowHeroes();
+        }
+        public void Restart() => RestartWith(Simulation.Player.Id,Simulation.Bot.Id);
+        public void RestartWith(HeroId id,HeroId opponent)
+        {
+            ClearInput();
+            finished = true;
+            nextHero = id;
+            nextOpponent = opponent;
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        }
+        void OnDestroy()
+        {
+            if (Simulation == null || effects == null) return;
+            Simulation.Hit -= OnHit;
+            Simulation.Spell -= view.Cast;
+            Simulation.Spell -= effects.Spell;
+            Simulation.Cue -= effects.Cue;
+            effects.Dispose();
+        }
         void ClearInput()
         {
             Stick.Clear();

@@ -43,7 +43,7 @@ namespace Starfall.Mobile.Core
         private void Follow(Unit unit, Unit enemy)
         {
             if (unit.Near(enemy.Position, unit.Range + enemy.Radius)) Fire(unit, enemy);
-            else unit.WalkTo(enemy.Position, Delta);
+            else unit.WalkTo(enemy.Position, Delta, this);
         }
 
         private void MinionTurn(Unit unit)
@@ -58,7 +58,7 @@ namespace Starfall.Mobile.Core
             int dir = unit.Team == Team.Blue ? 1 : -1;
             Vec2 point = unit.Waypoint == 2 ? new Vec2(dir * 25, 0)
                 : new Vec2((unit.Waypoint == 0 ? -16 : 16) * dir, unit.LaneY);
-            unit.WalkTo(point, Delta);
+            unit.WalkTo(point, Delta, this);
             if (unit.Waypoint < 2 && unit.Near(point, 0.15f)) unit.Waypoint++;
         }
 
@@ -85,7 +85,7 @@ namespace Starfall.Mobile.Core
                 else if (Bot.IsAlive && Bot.Near(camp.Home, 3.5f)) camp.Target = Bot;
             }
             if (camp.Target != null) Follow(camp, camp.Target);
-            else if (!camp.Near(camp.Home, 0.1f)) camp.WalkTo(camp.Home, Delta);
+            else if (!camp.Near(camp.Home, 0.1f)) camp.WalkTo(camp.Home, Delta, this);
             else camp.Hp = System.Math.Min(camp.MaxHp, camp.Hp + 4);
         }
 
@@ -100,14 +100,18 @@ namespace Starfall.Mobile.Core
             if (Bot.Hp < Bot.MaxHp * 0.23f || Bot.Mp < 35) retreating = true;
             if (retreating)
             {
+                Bot.CancelCharge();
                 Bot.Target = null;
                 if (Bot.Hp > Bot.MaxHp * 0.9f && Bot.Mp > 200) retreating = false;
                 else
                 {
                     if (!Bot.Near(Bot.Home, 3))
                     {
-                        Bot.Cast(Ability.W, Bot.Position, Player);
-                        Bot.WalkTo(Bot.Home, Delta);
+                        if (Bot.Id == HeroId.Ember && Bot.Near(Player.Position, 6) || Bot.Id == HeroId.Tide || Bot.Id == HeroId.Dusk)
+                            Bot.Cast(Ability.W, Bot.Position);
+                        if (Bot.CanReturn && Vec2.Distance(Bot.ReturnPoint, Bot.Home) < Vec2.Distance(Bot.Position, Bot.Home))
+                            Bot.Cast(Ability.E, Bot.ReturnPoint);
+                        Bot.WalkTo(Bot.Home, Delta, this);
                     }
                     return;
                 }
@@ -115,25 +119,26 @@ namespace Starfall.Mobile.Core
             Unit objective = blueMid.IsAlive ? blueMid : blueBase;
             if (ticks % 9 == 1 || !Bot.CanHit(Bot.Target))
             {
-                bool duel = Player.IsAlive && Bot.Near(Player.Position, 8) && !Player.Near(blueBase.Position, 4);
+                bool hunt = Bot.Id == HeroId.Dusk && Player.Hp < Player.MaxHp * .44f && Bot.CanPay(Ability.R);
+                bool duel = Player.IsAlive && Bot.Near(Player.Position, hunt ? Bot.SkillRange(Ability.R) : 8) && !Player.Near(blueBase.Position, 4);
                 Bot.Target = duel ? Player : Nearest(Bot, 7.5f) ?? objective;
                 if (!duel && Bot.Near(blueBase.Position, 7) && !blueMid.IsAlive) Bot.Target = blueBase;
-                Unit target = Bot.Target;
-                if (Bot.Near(target.Position, 9))
-                {
-                    if (Bot.Hp < Bot.MaxHp * 0.68f) Bot.Cast(Ability.W, Bot.Position, Player);
-                    if (Time > 1.5f) Bot.Cast(Ability.Q, target.Position, Player);
-                    if (duel && Time > 5) Bot.Cast(Ability.R, target.Position, Player);
-                    if (duel && Player.Hp < Player.MaxHp * 0.25f && !Bot.Near(Player.Position, 4.4f))
-                        Bot.Cast(Ability.E, Player.Position, Player);
-                }
+                if (Bot.Id == HeroId.Gale && Bot.CanHit(Bot.Marked) && Bot.Near(Bot.Marked.Position, 9)) Bot.Target = Bot.Marked;
+                if (Player.Clone != null && Player.Clone.IsAlive && Bot.Near(Player.Clone.Position, 4.5f)) Bot.Target = Player.Clone;
+                if (Bot.Near(Bot.Target.Position, 11.5f)) DecideSkill(Bot.Target);
+            }
+            if (Bot.Id == HeroId.Gale && Bot.Target == Player && Bot.Near(Player.Position, 4.6f) && !Bot.IsRooted)
+            {
+                Fire(Bot, Player);
+                Bot.WalkTo(Bot.Home, Delta, this);
+                return;
             }
             if (!Bot.CanHit(Bot.Target)) return;
             // Stage outside turret range until the wave arrives rather than tanking every shot.
             if (Bot.Target == objective && Bot.Near(objective.Position, objective.Range + 1.2f) &&
                 Nearest(objective, objective.Range, preferMinions: true)?.Kind != UnitKind.Minion)
             {
-                Bot.WalkTo(objective.Position + new Vec2(objective.Range + 1, 0), Delta);
+                Bot.WalkTo(objective.Position + new Vec2(objective.Range + 1, 0), Delta, this);
                 return;
             }
             Follow(Bot, Bot.Target);

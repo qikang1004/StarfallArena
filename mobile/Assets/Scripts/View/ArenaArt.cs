@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace Starfall.Mobile.View
 {
-    public sealed class ArenaArt
+    public sealed partial class ArenaArt
     {
         const int Ink = 0x162447, Blue = 0x2475F6, Red = 0xFB4556, Gold = 0xFFBB29;
         const int Cream = 0xFFF4D7, White = 0xFFFFFF, Cyan = 0x68F8FF;
@@ -14,6 +14,7 @@ namespace Starfall.Mobile.View
 
         // Only geometry is shared. A new match can supply a different material.
         static readonly Dictionary<(UnitKind, Team), Mesh> Models = new Dictionary<(UnitKind, Team), Mesh>();
+        static readonly Dictionary<(Team, HeroId, string), Mesh> HeroParts = new Dictionary<(Team, HeroId, string), Mesh>();
         static Mesh[] landscape;
 
         public ArenaArt(Material material) => this.material = material;
@@ -26,18 +27,21 @@ namespace Starfall.Mobile.View
 
         public Transform CreateModel(UnitKind kind, Team team, Transform parent)
         {
+            if (kind == UnitKind.Hero) return CreateHero(team, parent).Root;
             if (!Models.TryGetValue((kind, team), out Mesh mesh) || !mesh)
             {
                 var b = new Batch();
                 bool red = team == Team.Red;
                 switch (kind)
                 {
-                    case UnitKind.Hero: Hero(b, red); break;
                     case UnitKind.Minion: Minion(b, red); break;
                     case UnitKind.Tower:
                     case UnitKind.Base: Fortress(b, red, kind == UnitKind.Base); break;
                     case UnitKind.Monster:
                     case UnitKind.Boss: Mushroom(b, kind == UnitKind.Boss); break;
+                    case UnitKind.Anchor: Anchor(b, red); break;
+                    case UnitKind.Wall: Rampart(b, red); break;
+                    case UnitKind.Clone: ShadowDouble(b, red); break;
                 }
                 Models[(kind, team)] = mesh = b.Finish(team + " " + kind);
             }
@@ -221,36 +225,80 @@ namespace Starfall.Mobile.View
             }
         }
 
-        static void Hero(Batch b, bool red)
+        public HeroMotion CreateHero(Team team, Transform parent, HeroId id = HeroId.Starbud)
         {
+            bool red = team == Team.Red;
+            // Only the default red Starbud uses the horned rival model.
             int suit = red ? 0x782952 : 0x2065EF, skin = red ? 0xFF6346 : Cream;
             int trim = red ? 0x481B41 : 0x183782;
-            b.Shadow(.75f);
-            b.Orb(V(0,.395f,-.12f), .39f,.21f,.32f, suit, 12, 6);
-            b.Orb(V(0,.67f,-.08f), .39f,.35f,.34f, red ? 0xBC2943 : White, 12, 6);
-            b.Drum(V(0,.46f,-.12f), .075f,.396f,.39f, trim, 12);
-            b.Orb(V(0,.515f,-.51f), .1f,.09f,.045f, Gold);
-            for (int s = -1; s <= 1; s += 2)
+            bool alternate = id != HeroId.Starbud;
+            Transform Part(string name, Transform joint, Vector3 pivot, System.Action<Batch> build)
             {
-                float x = .223f * s;
-                b.Orb(V(x,.255f,-.17f), .123f,.14f,.135f, Cream);
-                b.Orb(V(x,.095f,-.28f), .195f,.095f,.267f, White, 10, 4);
-                b.Orb(V(x,.161f,-.26f), .19f,.126f,.25f, suit, 10, 6);
-                b.Orb(V(x,.157f,-.44f), .149f,.085f,.104f, Cream, 8, 4);
-                b.Orb(V(x,.255f,-.356f), .092f,.031f,.029f, White, 6, 4);
-                b.Orb(V(s*.409f,.652f,-.104f), .18f,.192f,.178f, red ? 0xFFAC26 : White);
-                b.Stem(V(s*.45f,.61f,-.122f), V(s*.538f,.496f,-.221f), .154f,.161f, suit, 9);
-                b.Orb(V(s*.556f,.46f,-.25f), .153f,.163f,.152f, skin);
+                if (!HeroParts.TryGetValue((team,id,name),out var mesh) || !mesh)
+                {
+                    var batch = new Batch();
+                    build(batch);
+                    HeroParts[(team,id,name)] = mesh = batch.Finish(name);
+                }
+                var part = Place(mesh,joint);
+                part.localPosition = pivot;
+                return part;
             }
 
-            // Tilt the whole face (including horns / antenna) towards the high camera.
-            b.FaceCamera(V(0,1.34f,.062f), 43);
-            b.Orb(V(0,-.032f,.038f), .755f,.706f,.675f, trim, 18, 10);
-            b.Orb(Vector3.zero, .751f,.697f,.708f, skin, 20, 12, red ? 0xF23250 : 0xFFD8AF);
-            if (red) FireFace(b);
-            else StarFace(b);
-            for (int s = -1; s <= 1; s += 2)
-                b.Stem(V(0,-.441f,-.553f), V(.112f*s,-.392f,-.58f), .024f,.022f, Ink);
+            var root = Part(team + " Hero",parent,Vector3.zero,batch => batch.Shadow(.75f));
+            if (id == HeroId.Gale) return GaleHero(root,red,Part);
+            if (alternate) (suit, skin, trim) = HeroPalette(id);
+            var body = Part("Body",root,Vector3.zero,batch =>
+            {
+                batch.Orb(V(0,.395f,-.12f), .39f,.21f,.32f, suit, 12, 6);
+                batch.Orb(V(0,.67f,-.08f), .39f,.35f,.34f, alternate ? suit : red ? 0xBC2943 : White, 12, 6);
+                batch.Drum(V(0,.46f,-.12f), .075f,.396f,.39f, trim, 12);
+                batch.Orb(V(0,.515f,-.51f), .1f,.09f,.045f, Gold);
+                if (alternate) HeroOutfit(batch,id,trim);
+            });
+            Transform Foot(int side) => Part(side < 0 ? "Left foot" : "Right foot",body,V(side*.223f,.35f,-.17f),batch =>
+            {
+                batch.Orb(V(0,-.095f,0), .123f,.14f,.135f, Cream);
+                batch.Orb(V(0,-.255f,-.11f), .195f,.095f,.267f, White, 10, 4);
+                batch.Orb(V(0,-.189f,-.09f), .19f,.126f,.25f, suit, 10, 6);
+                batch.Orb(V(0,-.193f,-.27f), .149f,.085f,.104f, Cream, 8, 4);
+                batch.Orb(V(0,-.095f,-.186f), .092f,.031f,.029f, White, 6, 4);
+            });
+            Transform Arm(int side) => Part(side < 0 ? "Left arm" : "Right arm",body,V(side*.409f,.652f,-.104f),batch =>
+            {
+                batch.Orb(Vector3.zero,.18f,.192f,.178f,red ? 0xFFAC26 : White);
+                batch.Stem(V(side*.041f,-.042f,-.018f), V(side*.153f,-.19f,-.132f), .154f,.161f, suit, 9);
+                batch.Orb(V(side*.182f,-.247f,-.174f),.16f,.17f,.16f,skin);
+                if (alternate) HeroWeapon(batch,id,side);
+            });
+            var head = Part("Head",body,V(0,1.34f,.062f),batch =>
+            {
+                if (alternate) { HeroHead(batch,id,skin,trim); return; }
+                batch.Orb(V(0,-.032f,.038f), .755f,.706f,.675f, trim, 18, 10);
+                batch.Orb(Vector3.zero, .751f,.697f,.708f, skin, 20, 12, red ? 0xF23250 : 0xFFD8AF);
+                if (red) FireFace(batch);
+                else StarFace(batch);
+                for (int side = -1; side <= 1; side += 2)
+                    batch.Stem(V(0,-.441f,-.553f), V(.112f*side,-.392f,-.58f), .024f,.022f, Ink);
+            });
+            var eyes = Part("Eyes",head,Vector3.zero,batch =>
+            {
+                if (alternate) HeroEyes(batch,id);
+                else if (red) FireEyes(batch);
+                else StarEye(batch);
+            });
+            var crest = Part("Crest",head,V(0,.6f,0),batch =>
+            {
+                if (alternate) HeroCrest(batch,id);
+                else if (red) batch.Stem(V(0,-.03f,0), V(-.045f,.476f,0), .187f,0, 0xFFB31C, 8);
+                else
+                {
+                    batch.Stem(Vector3.zero, V(.044f,.279f,0), .055f,.043f, Blue, 8);
+                    batch.Stem(V(.032f,.258f,0), V(.265f,.485f,0), .048f,.046f, Blue, 8);
+                    batch.Star(V(.294f,.515f,0), .248f,.18f);
+                }
+            });
+            return new HeroMotion(root,body,head,eyes,crest,Arm(-1),Arm(1),Foot(-1),Foot(1),red);
         }
 
         static void StarFace(Batch b)
@@ -261,10 +309,10 @@ namespace Starfall.Mobile.View
                 b.Orb(V(s*.828f,0,0), .044f,.123f,.13f, Gold);
                 b.Orb(V(s*.48f,-.234f,-.493f), .1f,.05f,.052f, 0xFF9C92, 10, 4);
             }
-            b.Stem(V(0,.6f,0), V(.044f,.879f,0), .055f,.043f, Blue, 8);
-            b.Stem(V(.032f,.858f,0), V(.265f,1.085f,0), .048f,.046f, Blue, 8);
-            b.Star(V(.294f,1.115f,0), .248f,.18f);
+        }
 
+        static void StarEye(Batch b)
+        {
             // Concentric curved lens: navy rim, porcelain white, azure iris, deep pupil.
             b.Orb(V(0,.042f,-.606f), .452f,.452f,.163f, 0x17357D, 20, 10);
             b.Orb(V(0,.032f,-.637f), .419f,.42f,.163f, White, 20, 10);
@@ -276,6 +324,17 @@ namespace Starfall.Mobile.View
             b.Star(V(.116f,-.141f,-.894f), .059f,-.18f);
         }
 
+        static void FireEyes(Batch batch)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                batch.Orb(V(.268f*side,-.038f,-.644f), .173f,.2f,.079f, 0x531940, 12, 6);
+                batch.Orb(V(.268f*side,-.044f,-.673f), .137f,.153f,.068f, 0xFFF482, 12, 6, 0xFFB72B);
+                batch.Orb(V(.253f*side,-.037f,-.724f), .061f,.112f,.034f, Ink);
+                batch.Orb(V(.253f*side-.016f,.012f,-.754f), .025f,.031f,.014f, White, 6, 4);
+            }
+        }
+
         static void FireFace(Batch b)
         {
             const int Plum = 0x531940;
@@ -285,15 +344,10 @@ namespace Starfall.Mobile.View
                 Vector3 bend = V(.735f*s,.691f,.016f);
                 b.Stem(V(.48f*s,.35f,.024f), bend, .222f,.122f, Plum, 9);
                 b.Stem(bend, V(.793f*s,.947f,-.047f), .128f,0, Gold, 9);
-                b.Orb(V(.268f*s,-.038f,-.644f), .173f,.2f,.079f, Plum, 12, 6);
-                b.Orb(V(.268f*s,-.044f,-.673f), .137f,.153f,.068f, 0xFFF482, 12, 6, 0xFFB72B);
-                b.Orb(V(.253f*s,-.037f,-.724f), .061f,.112f,.034f, Ink);
-                b.Orb(V(.253f*s-.016f,.012f,-.754f), .025f,.031f,.014f, White, 6, 4);
                 b.Stem(V(.098f*s,.071f,-.72f), V(.47f*s,.231f,-.568f), .067f,.051f, Plum, 8);
                 b.Stem(V(.101f*s,-.392f,-.601f), V(.122f*s,-.51f,-.591f), .049f,0, White);
                 b.Stem(V(.113f*s,.513f,0), V(.26f*s,.866f,0), .118f,0, 0xFF8625);
             }
-            b.Stem(V(0,.57f,0), V(-.045f,1.076f,0), .187f,0, 0xFFB31C, 8);
             b.Star(V(0,.368f,-.608f), .111f);
         }
 

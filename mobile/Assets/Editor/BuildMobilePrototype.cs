@@ -46,7 +46,7 @@ namespace Starfall.Mobile.Editor
             driver.Garden = SharedMaterial("Starfall");
             driver.Strokes = SharedMaterial("Strokes");
             driver.Router = controller.GetComponent<MobileInputRouter>();
-            var canvas = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster), typeof(MobileHud));
+            var canvas = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(SkillRaycaster), typeof(MobileHud));
             canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvas.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -93,7 +93,7 @@ namespace Starfall.Mobile.Editor
             GraphicsSettings.defaultRenderPipeline = pipeline;
             PlayerSettings.companyName = "Starfall Studio";
             PlayerSettings.productName = "星辉峡谷";
-            PlayerSettings.bundleVersion = "0.2.1";
+            PlayerSettings.bundleVersion = "0.5.1";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
@@ -105,7 +105,7 @@ namespace Starfall.Mobile.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel23;
             PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)35;
-            PlayerSettings.Android.bundleVersionCode = 3;
+            PlayerSettings.Android.bundleVersionCode = 7;
             PlayerSettings.Android.buildApkPerCpuArchitecture = false;
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;

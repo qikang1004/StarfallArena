@@ -1,0 +1,63 @@
+# 星辉峡谷 Android 0.5.1 逐风 Gale 交接
+
+## 当前总目标与验收标准
+
+在原有六位英雄及 30 Hz 规则下交付可实战的逐风。独立 3D 精灵射手、九种动作、风势和四个技能、触摸指示与伤害保持一致，其他英雄整局回归通过。工作区为 `D:/ideaWorkspace/game2`。原任务来自会话 `01a2baa6-ecad-7ae3-af2b-aab1eaf9ea76`，续接 `01a2bb24-57f8-7ba0-9228-c5518bdb7baa`。0.5.1 已交付，下方保留 0.5.0 的历史记录。
+
+## 已完成改动清单
+
+相对路径以仓库根目录为准。下列 Core、Input、UI、View 目录均在 `mobile/Assets/Scripts/` 下。保留原工作区未提交文件及 Unity 的 .meta，未引入依赖，未修改网页游戏逻辑，未创建 Git 提交。
+
+### 0.5.1 逐风
+
+- `View/ArenaArt.cs`、`ArenaArt.Heroes.cs`、`ArenaArt.Gale.cs`、`GaleRig.cs`、`HeroMotion.cs` 生成分部件网格和反曲弓。两段弓弦与拉弓手共用箭尾位置，按步速、蓄力和真实翻滚进度驱动动作。
+- `Core/GaleSkills.cs`、`HeroAbilities.cs`、`HeroRoster.cs`、`MatchSimulation.cs`、`SkillEffects.cs`、`Summons.cs`、`Units.cs` 管理风势与强化、穿透去重、风标时长与离场清理、逐步翻滚、独立第二箭和五次落箭。终场风暴包含在第五轮伤害中。
+- `Input/BattleTap.cs`、`MatchDriver.cs`、`MobileInputRouter.cs` 处理 W 和 R 点选、战场拖动、取消及摇杆优先翻滚。`UI/HeroSelection.cs`、`MatchPanels.cs`、`MobileHud.cs`、`UnitLabel.cs` 显示指引、强化及倒计时，给头顶标记留出位置。`mobile/Assets/Resources/HeroAtlas.png` 和 `SkillAtlas.png` 仅改逐风的两个模型渲染格和五枚技能图标。
+- `View/BattleEffects.cs`、`BattleEffects.Fields.cs`、`BattleEffects.Gale.cs`、`BattleView.cs` 复用战斗网格和短效池。本轮修正 `BattleEffects.Cue`、`BattleView.Impact` 和 `HeroMotion.Attack`，由主箭出手触发一次动作，成功招架不漏动作，第二箭命中不再重复拉弓。
+- `mobile/CoreHarness/Program.cs`、`mobile/Assets/Tests/PlayMode/TouchMatch.cs` 覆盖技能、输入、模型和录帧。本轮增加 `GaleDrawsWhenAMarkedEnemyParries` 并扩展 `GaleDisplaysEmpoweredShotUntilTheNextAttack`。版本配置见 `mobile/Assets/Editor/BuildMobilePrototype.cs`、`mobile/ProjectSettings/ProjectSettings.asset`，文档见 `mobile/README.md` 和 `mobile/docs/`。
+
+### 0.5.0 历史改动
+
+- `Core/HeroRoster.cs` 中的 `SkillSpec` 配置瞄准、蓝耗、冷却、射程和成长。`Core/HeroAbilities.cs` 中的 `Cast`、`FindTarget`、`CastLimit`、`Blocked`、`ClearSkills` 负责校验、一次性消费和清理。`Core/SkillExecutor.cs`、`Core/SkillEffects.cs` 和 `Core/Summons.cs` 共用命中、控制、定时效果池和召唤物生命周期。墙段端点按圆形检测，破坏环墙一段后能从缺口走出。
+- `Core/StarbudSkills.cs` 星标弹射、回门和星座，`Core/EmberSkills.cs` 三连斩、招架和火径，`Core/TideSkills.cs` 追踪、治疗和牵引，`Core/GaleSkills.cs` 蓄力、标记、双箭和箭雨，`Core/MossSkills.cs` 击退、石墙、禁锢和环墙，`Core/DuskSkills.cs` 往返飞刃、分身换位及延迟猎杀。
+- `Core/Units.cs`、`Core/MatchSimulation.cs`、`Core/LaneAI.cs`、`Core/HeroAI.cs` 处理状态、伤害、兵线与六套对手决策。默认焰角使用星宝技能。招架成功也可阻止同一次命中附带的灼烧、牵引、禁锢或击退。
+- `Input/MobileInputRouter.cs`、`Input/MatchDriver.cs`、`Input/AbilityButton.cs`、`Input/VirtualJoystick.cs`、`Input/SkillRaycaster.cs` 支持双指、同帧快甩、地面瞄准、蓄力、回门和锁定。本次续接简化 `PickTarget`，记录实际点中的单位，在 `Resolve` 校验。按住夜刃 R 点野怪、按住逐风 W 点射程外或已失效目标时，松手不再改打其他单位。
+- `UI/HeroSelection.cs`、`UI/MobileHud.cs`、`UI/HudKit.cs`、`UI/MatchPanels.cs`、`UI/UnitLabel.cs` 提供双方选角、瞄准提示、技能与被动状态。`View/ArenaArt.cs`、`View/ArenaArt.Heroes.cs`、`View/HeroMotion.cs`、`View/BattleView.cs`、`View/BattleEffects.cs`、`View/BattleEffects.Fields.cs`、`View/SpellMesh.cs` 负责角色、动作、首撞提示、范围圈及持续效果。逐风 R 外圈用于跟踪风标，小圈表示每轮实际落点。
+- `mobile/Assets/Resources/HeroAtlas.png`、`mobile/Assets/Resources/SkillAtlas.png`、`mobile/Assets/Art/StarfallSC.ttf` 包含模型预览、30 枚原创技能图标和字体子集。`mobile/Assets/Scenes/Main.unity`、`mobile/Assets/Editor/BuildMobilePrototype.cs`、`mobile/ProjectSettings/ProjectSettings.asset` 同步场景、输入及版本 0.5.0 / 6。
+- `mobile/CoreHarness/Program.cs`、`mobile/Assets/Tests/EditMode/MatchRules.cs`、`mobile/Assets/Tests/PlayMode/TouchMatch.cs` 覆盖模拟、场景与手势。本次增加 `InvalidExplicitLockDoesNotSpendOnAnotherEnemy`，同时验证下一次轻点可恢复自动选敌。说明见 [项目入口](README.md)、[移动版说明](mobile/README.md)、[设计手册](mobile/docs/GAME_DESIGN.md)和[平衡及测试记录](mobile/docs/BALANCE.md)。
+
+## 已运行验证与真实结果
+
+### 0.5.1 最终验证，2026 年 12 月 28 日
+
+- 动作修复前的 `output/gale/shot-before.xml` 为 4/6，两项失败为 `The second impact must not restart the draw` 和 `A parried shot still leaves the bow`。修复后设置 `STARFALL_RECORD=1`，执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test` 退出码 0。CoreHarness、EditMode 3/3 和 PlayMode 41/41 通过。12 场固定输入的破塔时间、比分和结算时间与改动前一致，36 场 AI 和 240 次死亡复活通过。C# Release 构建零警告，分析器和 Git 空白检查通过。
+- 逐风战斗 100 帧均已更新，99 对相邻画面有变化，复用同一网格，顶点峰值 2535。手机和平板各四种状态。70 个唯一资源 GUID，471 个字体映射。基于轮廓、颜色、OCR 和场景断言复核。原型链接未能加载图片，按文字要求制作，无法确认与原画的一致程度。
+- `output/mobile/StarfallArena.apk` 与 `StarfallArena-0.5.1.apk` 均为 24,154,187 字节，SHA-256 `15F207EE001319EEEF9BB3684AC8C3A96906D3872A20DE9F1090BFCC8DED09F4`。包名 `com.starfallarena.mobile`，版本码 7，ARM64，最低 API 23，目标 35。Android Debug v1/v2 和对齐通过。构建 0 错误、1 条 SDK XML 警告，签名工具提示两项 META-INF 元数据未受 JAR 签名保护。详见 `output/gale/final-build.log` 和 `output/android-build.log`。
+- API 36 模拟器 2340×1080。安装摘要一致，首次 W、E 后 ADB 中断，恢复后重启测试应用，选角、W 点选和取消、E 翻滚接普攻、双箭消耗、风势从 0/4 到 1/4、Q 满蓄松手、R 战场拖放、四次暂停重开均通过，最终进程无 Unity 或 AndroidRuntime 错误。证据在 `output/gale/final-retry.log`、`final-checks.log`、`final-ocr.log` 与 `final/`。预览为 `output/mobile/Gale-0.5.1.png`、`Gale-0.5.1.gif` 和 `Gale-Android-0.5.1.png`。
+
+### 0.5.0 历史验证，旧包摘要仅供对照
+
+- 2026 年 12 月 27 日，设置进程变量 `STARFALL_RECORD=1` 后在根目录执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，退出码 0。该脚本先运行 `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release`。24 技能、6 被动、6 场主动蓝胜、6 场放置红胜、36 场 AI 组合和 240 次死亡复活均通过。兵对英雄 5 秒 15 次累计 188.5 伤害，兵对兵和兵对塔断言通过。场次和用时见平衡记录。
+- Unity EditMode 3/3，PlayMode 34/34。双指、同帧快甩、全技能取消、失焦、暂停、重开、换人和结算见 `output/EditMode.xml`、`output/PlayMode.xml`。修复前夜刃误锁回归在 `output/v2/lock-before.xml`，报错 `Expected: null / But was: <Starfall.Mobile.Core.MobileHero>`，修复后通过。之前的失败用例在 `output/v2/aim-expanded.xml` 和 `output/v2/gap-before.log`。
+- 录制 1560×720 长屏和 1200×900 平板截图，六名英雄各 16 帧，另有星宝战斗 96 帧，相邻帧均有变化。编辑器预览为 `output/mobile/Skills-0.5.0.png` 和 `output/mobile/Skills-0.5.0.gif`，动图为慢放。66 个资源 GUID 唯一，471 个字体映射，未发现脚本中缺失的非 ASCII 字符。
+- `dotnet build mobile/CoreHarness/CoreHarness.csproj -c Release --no-restore -warnaserror`、`dotnet format analyzers mobile/CoreHarness/CoreHarness.csproj --verify-no-changes --no-restore --severity warn` 和 `git -c core.safecrlf=false diff --check` 通过。
+- 最终包 `output/mobile/StarfallArena.apk`，24,101,339 字节，SHA-256 `11EC65DED3750417D2A511FDA05F058EFF6E029BF56DB1D1F88A1DB7B1868EAC`。包名 `com.starfallarena.mobile`，ARM64，最低 API 23，目标 35。Android Debug 调试签名 v1/v2、zipalign、aapt 检查通过。构建 0 错误、1 条 SDK XML 兼容警告，签名工具另提示两项 META-INF 元数据不受 JAR 签名保护。见 `output/v2/check-locked.log` 与 `output/android-build.log`。
+- 最终包安装到 `starfall_combat`（Android API 36，2340×1080 横屏）后，设备上的 APK 摘要一致。首次尝试星宝 R 等待画面超时。仅重启项目测试实例，保留数据，随后完整复测通过。ADB 单指注入核对全部 24 个主动技能的施法提示及冷却，含星宝 W 取消与 E 回门、逐风 Q 满蓄、岩芽 W 拖墙、夜刃 W 接 E。逐一切换、暂停并重开，六个角色技能区域与各自的开局截图一致。本轮进程的 Unity:E、AndroidRuntime:E 日志为空。原图在 `output/v2/final/`，记录在 `output/v2/final-run.log`、`output/v2/final-checks.log` 与 `output/v2/final-ocr.log`。双指及无效点选回归由 Unity PlayMode 覆盖。
+
+## 未完成事项与下一步第一条指令
+
+0.5.1 的开发、文档、自动回归与 Android 模拟器验收已完成。没有等待修复的已知失败用例。下列实体设备和真人平衡验证待具备条件时进行。
+
+1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
+2. 用实体手机及 4∶3 平板补测双指走位、快甩、按住点选无效目标、逐风蓄力中断、星宝二次回门、夜刃换位、失焦及反复重开。实测冷启动、延迟、团战帧时间、GC 和内存趋势。模拟器截图与模拟层对象清理不能证明真机 60 FPS 或长期无泄漏。
+3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
+
+## 关键约束与已排雷结论
+
+- 项目模拟器在仓库的 `output/avd`。启动前在根目录设置进程变量 `$env:ANDROID_AVD_HOME=(Resolve-Path output/avd).Path`，否则会报 `Unknown AVD name [starfall_combat]`。先检查是否已运行。使用 `adb -s emulator-5556 shell getprop ro.boot.qemu.avd_name` 核对名称，等待包服务可用。保留应用数据。
+- 0.5.1 的逐风轻点 W、R 后等第二次触摸，右上角按钮显示“点击取消”。旧版按住拖动时使用的红色取消区截图不能用来判断点选是否成功。两根手指的联动用 Unity PlayMode 验证。
+
+- Unity 路径 `D:/Program Files/cowork/2022.3.62f3c1/Editor/Unity.exe`，ADB 位于 `D:/data/android/sdk/platform-tools/`。同一工程串行运行 Unity 测试和打包。编辑器退出可能重启 ADB 服务，待设备重新上线再验证安装包。
+- 仅使用已核对名称及包服务的测试实例 `starfall_combat`，不要操作其他实例。ARM64 转译与软件渲染可能使冷启动和帧显示明显变慢。安装成功或进程前台都不足以证明施法成功，应比对实际画面。
+- 方向位移 24、其他手势 18 个 HUD 单位起算，远拖不取消。松手在 × 区内才主动取消。保留同帧触摸起点、手选失败不改自动选敌及死亡失焦清理测试。所有战斗结算由 30 Hz 模拟推进。
+- 当前包供本地测试，未做商店签名、联网或 iOS 验收。保留既有资源 GUID 和工作区改动。不要提交密钥、录帧、APK、缓存和 `output/` 下的本机辅助脚本。

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Starfall.Mobile.Core
 {
     public enum Team { Blue, Red, Neutral }
-    public enum UnitKind { Hero, Minion, Tower, Base, Monster, Boss }
+    public enum UnitKind { Hero, Minion, Tower, Base, Monster, Boss, Anchor, Wall, Clone }
     public enum Ability { Q, W, E, R }
     public enum Item { Sword, Book, Gem, Boots, Charm }
 
@@ -21,7 +21,17 @@ namespace Starfall.Mobile.Core
         public static Vec2 operator *(Vec2 a, float b) => new Vec2(a.X * b, a.Y * b);
         public static float Distance(Vec2 a, Vec2 b) => (a - b).Length;
         internal static float Dot(Vec2 a, Vec2 b) => a.X * b.X + a.Y * b.Y;
-        internal Vec2 OnMap => new Vec2(Math.Clamp(X, -28, 28), Math.Clamp(Y, -20, 20));
+        const float MapX = 28, MapY = 20;
+        internal Vec2 OnMap => new Vec2(Math.Clamp(X, -MapX, MapX), Math.Clamp(Y, -MapY, MapY));
+
+        // A projectile stops at the first boundary without changing its angle.
+        internal float RayLength(Vec2 direction, float range)
+        {
+            if (direction.LengthSquared == 0) return 0;
+            if (direction.X != 0) range = Math.Min(range, ((direction.X > 0 ? MapX : -MapX) - X) / direction.X);
+            if (direction.Y != 0) range = Math.Min(range, ((direction.Y > 0 ? MapY : -MapY) - Y) / direction.Y);
+            return range;
+        }
     }
 
     public class Unit
@@ -39,6 +49,12 @@ namespace Starfall.Mobile.Core
         internal Vec2 Home;
         internal Unit Target;
         internal float Range, AttackPeriod, AttackTimer, Slow;
+        internal float RootTime, PullTime, BurnTime, ControlImmunity;
+        internal MobileHero BurnOwner, RootOwner, PullOwner;
+        public bool IsRooted => RootTime > 0;
+        public bool IsPulled => PullTime > 0;
+        public bool Burning => BurnTime > 0;
+        internal bool Movable => !Structure && Kind != UnitKind.Wall && Kind != UnitKind.Anchor;
         internal float LaneY;
         internal int Waypoint;
         internal bool Protected;
@@ -62,11 +78,14 @@ namespace Starfall.Mobile.Core
         internal bool CanHit(Unit other) => other != null && other.IsAlive && other.Team != Team && !other.Protected;
         internal bool Near(Vec2 point, float radius) => (Position - point).LengthSquared <= radius * radius;
 
-        internal void WalkTo(Vec2 point, float dt)
+        internal void WalkTo(Vec2 point, float dt, MatchSimulation game)
         {
+            if (IsRooted || IsPulled) return;
             Vec2 delta = point - Position;
             float step = MoveSpeed * dt;
-            Position = delta.LengthSquared <= step * step ? point : Position + delta.Normalized * step;
+            var next = delta.LengthSquared <= step * step ? point : Position + delta.Normalized * step;
+            Position = game.Constrain(this, next);
+            if (this is MobileHero hero && delta.LengthSquared > .000001f) hero.LastDirection = delta.Normalized;
         }
 
         // Keep timers on their intended tick despite float subtraction rounding.
@@ -86,7 +105,7 @@ namespace Starfall.Mobile.Core
         };
         private readonly List<Item> items = new List<Item>(6);
         private readonly MatchSimulation match;
-        private float shieldTime;
+
         // In a one-hero-per-side match only the opposing hero can tag this life.
         internal int AssistUntilTick = -1;
 
@@ -109,21 +128,28 @@ namespace Starfall.Mobile.Core
 
         public MobileHero(Team team, Vec2 start) : this(team, start, null) { }
 
-        internal MobileHero(Team team, Vec2 start, MatchSimulation match)
+        internal MobileHero(Team team, Vec2 start, MatchSimulation match, HeroId id = HeroId.Starbud)
             : base(UnitKind.Hero, team, start, 1200, 84, 5.7f, 0.8f, 5.6f)
         {
+            Id = id;
+            ConfigureHero();
             this.match = match;
             if (match != null) Home = new Vec2(team == Team.Blue ? -25 : 25, 0);
             targets = match == null ? new Unit[1] : match.Units;
+            LastDirection = new Vec2(team == Team.Blue ? 1 : -1, 0);
+            Kit = CreateKit();
         }
 
         public void Move(Vec2 axis, float dt)
         {
-            if (!IsAlive || dt <= 0 || axis.LengthSquared < 0.000001f) return;
+            if (!IsAlive || Rolling || dt <= 0 || axis.LengthSquared < 0.000001f) return;
             Target = null;
             RecallTime = 0;
             if (axis.LengthSquared > 1) axis = axis.Normalized;
-            Position = (Position + axis * (MoveSpeed * dt)).OnMap;
+            LastDirection = axis.Normalized;
+            if (IsRooted || IsPulled) return;
+            var desired = (Position + axis * (MoveSpeed * dt)).OnMap;
+            Position = match == null ? desired : match.Constrain(this, desired);
         }
 
         public void Tick(float dt)
@@ -131,9 +157,7 @@ namespace Starfall.Mobile.Core
             if (dt <= 0) return;
             for (Ability key = Ability.Q; key <= Ability.R; key++)
                 cooldowns[key] = Countdown(cooldowns[key], dt);
-            shieldTime = Countdown(shieldTime, dt);
-            if (shieldTime == 0) Shield = 0;
-            TickStorm(dt);
+            if (IsAlive) TickSkills(dt);
             if (!IsAlive)
             {
                 Respawn = Countdown(Respawn, dt);
@@ -156,6 +180,8 @@ namespace Starfall.Mobile.Core
             }
         }
 
+        internal void GrantShield(float amount) => Shield = Math.Max(0, amount);
+
         public void TakeDamage(float amount)
         {
             if (IsAlive && amount > 0) Hurt(amount);
@@ -164,6 +190,7 @@ namespace Starfall.Mobile.Core
         internal override void Hurt(float amount)
         {
             RecallTime = 0;
+            CombatTime = 4;
             float absorbed = Math.Min(Shield, amount);
             Shield -= absorbed;
             base.Hurt(amount - absorbed);
@@ -171,7 +198,8 @@ namespace Starfall.Mobile.Core
             Deaths++;
             Respawn = 7;
             Energy = 0;
-            AttackTimer = Slow = shieldTime = 0;
+            AttackTimer = Slow = Shield = 0;
+            ClearSkills();
             Target = null;
         }
 

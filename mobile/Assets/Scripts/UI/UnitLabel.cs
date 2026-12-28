@@ -8,13 +8,15 @@ namespace Starfall.Mobile.UI
     internal sealed class UnitLabel
     {
         readonly RectTransform marker, root;
-        readonly Image bar, shield;
+        readonly Image bar, lifetime;
         readonly Text level;
         int previous;
+        public float Lift { get; private set; }
         public static float Height(UnitKind kind) => kind switch
         {
             UnitKind.Hero => 4.27f, UnitKind.Minion => 1.89f, UnitKind.Tower => 3.72f,
-            UnitKind.Base => 4.1f, UnitKind.Boss => 3.1f, _ => 2.18f
+            UnitKind.Base => 4.1f, UnitKind.Boss => 3.1f, UnitKind.Clone => 3.73f,
+            UnitKind.Wall => 1.82f, UnitKind.Anchor => 2.05f, _ => 2.18f
         };
 
         public UnitLabel(Unit unit, MobileHud hud)
@@ -22,21 +24,29 @@ namespace Starfall.Mobile.UI
             bool hero = unit.Kind == UnitKind.Hero, minion = unit.Kind == UnitKind.Minion;
             Color tint = unit.Team == Team.Blue ? Aqua : unit.Team == Team.Red ? Coral : Gold;
             float d = hero ? 17 : minion ? 5 : unit.Kind == UnitKind.Base ? 14 : unit.Structure ? 10 : 8;
-            marker = Disk(hud.Map,0,0,d,hero ? White : Ink).rectTransform;
-            if (unit.Structure) marker.localRotation = Quaternion.Euler(0,0,45);
-            var center = Disk(marker,0,0,d-(minion?1:3),tint);
-            if (unit.Structure) center.sprite = null;
-            if (hero) Disk(marker,0,0,8,Ink,Icon.Star);
-            else marker.SetSiblingIndex(12); // Just above the lane paths, below hero markers.
+            // Ten ring segments must not cover the minimap with markers.
+            if (unit.Kind != UnitKind.Wall)
+            {
+                marker = Disk(hud.Map,0,0,d,hero ? White : Ink).rectTransform;
+                if (unit.Structure) marker.localRotation = Quaternion.Euler(0,0,45);
+                var center = Disk(marker,0,0,d-(minion?1:3),tint);
+                if (unit.Structure) center.sprite = null;
+                if (hero) Disk(marker,0,0,8,Ink,Icon.Star);
+                else marker.SetSiblingIndex(12);
+            }
             root = Rect(hud.World,"Health",Center,0,0,0,0);
-            int width = hero ? 103 : minion ? 42 : unit.Structure ? 110 : 63;
+            int width = hero ? 103 : minion || unit.Kind==UnitKind.Wall ? 42 : unit.Structure ? 110 : 63;
             bar = Bar(root,"Life",0,0,width,hero ? 15 : 10,tint);
+            if (unit is SummonedUnit)
+            {
+                lifetime = Bar(root,"Duration",0,-7,width,5,Gold);
+                if (unit.Kind==UnitKind.Clone) hud.Kit.Label(root,"分身",15,0,15,White);
+            }
             if (!hero) return;
-            shield = Bar(root,"Shield",0,-10,width,7,Ice);
             var badge=Disk(root,-width/2,0,31,tint);
             Disk(badge.transform,0,0,27,Ink);
             level=hud.Kit.Label(badge.transform,"1",16,0,1,White);
-            var name=hud.Kit.Label(root,unit.Team == Team.Blue ? "星宝" : "焰角",17,0,20,White);
+            var name=hud.Kit.Label(root,unit.Team == Team.Blue ? hud.HeroName : hud.BotName,17,0,20,White);
             var outline=name.gameObject.AddComponent<Outline>();
             outline.effectDistance = new Vector2(1.5f,-1.5f);
             outline.effectColor=Ink;
@@ -45,25 +55,43 @@ namespace Starfall.Mobile.UI
         public void Hide()
         {
             if(root.gameObject.activeSelf) root.gameObject.SetActive(false);
-            if(marker.gameObject.activeSelf) marker.gameObject.SetActive(false);
+            if(marker && marker.gameObject.activeSelf) marker.gameObject.SetActive(false);
         }
-        public void Draw(Unit unit,Vector3 position,Camera camera,Vector2 size)
+        public void Draw(Unit unit,Vector3 position,Camera camera,Vector2 size,MobileHero player,MobileHero opponent)
         {
             if (!unit.IsAlive) { Hide(); return; }
-            if (!marker.gameObject.activeSelf) marker.gameObject.SetActive(true);
-            marker.anchoredPosition = MobileHud.MapPoint(unit.Position);
+            if (marker)
+            {
+                if (!marker.gameObject.activeSelf) marker.gameObject.SetActive(true);
+                marker.anchoredPosition = MobileHud.MapPoint(unit.Position);
+            }
             Vector3 v = camera.WorldToViewportPoint(position+Vector3.up*Height(unit.Kind));
             bool visible = v.x > -.02f && v.x < 1.02f && v.y > -.01f && v.y < 1;
+            if (unit is SummonedUnit wall && wall.Kind==UnitKind.Wall && wall.HalfLength<1.5f && wall.Hp==wall.MaxHp)
+                visible = false;
+            if (unit.Kind==UnitKind.Anchor && (player.IsAlive && player.Near(unit.Position,1.6f) ||
+                opponent.IsAlive && opponent.Near(unit.Position,1.6f))) visible = false;
             if (root.gameObject.activeSelf != visible) root.gameObject.SetActive(visible);
+            Lift = 0;
             if (!visible) return;
-            root.anchoredPosition = (new Vector2(v.x,v.y)-Center)*size + Vector2.up*6;
-            SetBar(bar, unit.Hp/unit.MaxHp);
-            if (unit is MobileHero hero)
+            var offset = (new Vector2(v.x,v.y)-Center)*size + Vector2.up*6;
+            if (unit==opponent && player.IsAlive)
             {
-                if (hero.Level!=previous) { previous=hero.Level; level.text=hero.Level.ToString(); }
-                var bg = shield.transform.parent.gameObject;
-                if (bg.activeSelf != (hero.Shield>0)) bg.SetActive(hero.Shield>0);
-                SetBar(shield,hero.Shield/hero.MaxHp);
+                var other = camera.WorldToViewportPoint(new Vector3(player.Position.X,Height(UnitKind.Hero),player.Position.Y));
+                float dy = (v.y-other.y)*size.y;
+                if (Mathf.Abs(v.x-other.x)*size.x < 128 && Mathf.Abs(dy) < 48)
+                {
+                    Lift = 48 - dy;
+                    offset.y += Lift;
+                }
+            }
+            root.anchoredPosition = offset;
+            SetBar(bar, unit.Hp/unit.MaxHp);
+            if (unit is SummonedUnit summon) SetBar(lifetime,summon.Remaining/summon.Lifetime);
+            if (unit is MobileHero hero && hero.Level!=previous)
+            {
+                previous=hero.Level;
+                level.text=hero.Level.ToString();
             }
         }
     }
@@ -86,9 +114,9 @@ namespace Starfall.Mobile.UI
         public void Show(Unit victim, float damage)
         {
             var p = victim.Position;
-            anchors[index] = new Vector3(p.X+.67f,1.3f,p.Y);
+            anchors[index] = new Vector3(p.X+(victim.Kind==UnitKind.Hero ? 1.35f : .67f),1.3f,p.Y);
             var label = labels[index];
-            label.text = damage < .1f ? "护盾" : "-" + Mathf.CeilToInt(damage);
+            label.text = damage < .1f ? "招架" : "-" + Mathf.CeilToInt(damage);
             label.color = damage < .1f ? Ice : victim.Team == Team.Blue ? Coral : Gold;
             label.enabled = true;
             times[index] = .64f;

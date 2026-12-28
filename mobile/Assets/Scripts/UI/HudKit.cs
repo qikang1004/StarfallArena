@@ -68,13 +68,13 @@ namespace Starfall.Mobile.UI
         }
         public static Image Disk(Transform parent, float x, float y, float size, Color color, Icon icon = Icon.Disc) =>
             ImageAt(parent,icon.ToString(),color,x,y,size,size,icon);
-        public static Image Medallion(Transform parent, string name, Vector2 anchor, float x, float y, float d, Color trim, Icon icon)
+        public static Image Medallion(Transform parent, string name, Vector2 anchor, float x, float y, float d, Color trim, Sprite icon)
         {
             var r = Rect(parent,name,anchor,x,y,d,d);
             var face = Skin(r, Ink, Icon.Disc, true);
             Disk(r,0,1,d-5,trim);
             Disk(r,0,1,d-11,Navy);
-            Disk(r,0,1,d-16,White,icon);
+            ImageAt(r,"Icon",White,0,1,d-16,d-16).sprite = icon;
             return face;
         }
         public static Button Bind(RectTransform r, UnityAction action)

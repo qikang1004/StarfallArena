@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Starfall.Mobile.Core;
 using Starfall.Mobile.Input;
@@ -83,23 +84,156 @@ namespace Starfall.Mobile.Tests
             yield return null;
         }
 
-        [UnityTest] public IEnumerator AimAppearsImmediatelyAndDragOutCancels()
+        [UnityTest] public IEnumerator OnlyExplicitCancelZoneDiscardsTheCast()
         {
             var q=Touch("Ability Q",34);
             var player=game.Simulation.Player;
             game.Router.Begin(Ability.Q,34,q.position);
             Assert.NotNull(GameObject.Find("Aim stick"),"Aim feedback is visible on touch down");
             game.Router.Aim(34,q.position+Vector2.left*185*game.Hud.Scale);
-            Assert.IsTrue(game.Router.Cancelling,"Dragging well beyond the aim ring cancels");
+            Assert.IsFalse(game.Router.Cancelling,"Overshooting the ring must keep the aim");
             game.Router.Release(35,q.position);
             Assert.AreEqual(Ability.Q,game.Router.Pending);
+            var cancel=(Vector2)GameObject.Find("Cancel aim").transform.position;
+            game.Router.Aim(34,cancel);
+            Assert.IsTrue(game.Router.Cancelling);
             game.Router.Aim(34,q.position+Vector2.left*65*game.Hud.Scale);
             Assert.IsFalse(game.Router.Cancelling,"Dragging back restores aiming");
-            game.Router.Release(34,q.position+Vector2.left*185*game.Hud.Scale);
+            game.Router.Release(34,cancel);
             Assert.IsNull(game.Router.Pending);
             Assert.AreEqual(0,player.Cooldowns[Ability.Q]);
             Assert.AreEqual(player.MaxMp,player.Mp);
             Assert.IsFalse(game.Simulation.Started);
+            yield return null;
+            Assert.IsFalse(GameObject.Find("Combat effects").GetComponent<MeshRenderer>().enabled);
+        }
+
+        [UnityTest] public IEnumerator DashSurvivesLongFlickWithOtherThumbMoving()
+        {
+            using(var screen=new TestScreen())
+            {
+                yield return null;
+                var move=Touch("Move",1).position;
+                var e=Touch("Ability E",2).position;
+                var end=e+Vector2.left*245*game.Hud.Scale;
+                screen.Send(1,move,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                screen.Send(1,move+Vector2.right*65*game.Hud.Scale,UnityEngine.InputSystem.TouchPhase.Moved);
+                screen.Send(2,e,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                screen.Send(2,GameObject.Find("Cancel aim").transform.position,UnityEngine.InputSystem.TouchPhase.Moved);
+                yield return null;
+                Assert.IsTrue(game.Router.Cancelling);
+                screen.Send(2,end,UnityEngine.InputSystem.TouchPhase.Moved);
+                yield return null;
+                Assert.IsFalse(game.Router.Cancelling);
+                var p=game.Simulation.Player;
+                float x=p.Position.X;
+                screen.Send(2,end,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.Less(p.Position.X,x-4.8f);
+                Assert.Greater(p.Cooldowns[Ability.E],0);
+                Assert.Greater(game.Stick.Value.x,.9f);
+                Assert.IsNull(game.Router.Pending);
+                screen.Send(1,move,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+            }
+        }
+
+        [UnityTest] public IEnumerator DashUsesOriginalTouchWhenFlickArrivesInOneFrame()
+        {
+            using(var screen=new TestScreen())
+            {
+                yield return null;
+                var p=game.Simulation.Player;
+                var e=Touch("Ability E",2).position;
+                float x=p.Position.X;
+                screen.Send(2,e,UnityEngine.InputSystem.TouchPhase.Began);
+                screen.Send(2,e+Vector2.left*100*game.Hud.Scale,UnityEngine.InputSystem.TouchPhase.Moved);
+                screen.Send(2,e+Vector2.left*294*game.Hud.Scale,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.Less(p.Position.X,x-5);
+                Assert.Greater(p.Cooldowns[Ability.E],0);
+                Assert.IsNull(game.Router.Pending);
+            }
+        }
+
+        [UnityTest] public IEnumerator CancelledTouchAndSingleFrameFlickAcrossButtons()
+        {
+            using(var screen=new TestScreen())
+            {
+                yield return null;
+                var p=game.Simulation.Player;
+                var e=Touch("Ability E",2).position;
+                var w=Touch("Ability W",3).position;
+                screen.Send(2,e,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                screen.Send(2,w,UnityEngine.InputSystem.TouchPhase.Canceled);
+                yield return null;
+                Assert.IsNull(game.Router.Pending);
+                Assert.AreEqual(p.MaxMp,p.Mp);
+                Assert.IsFalse(game.Simulation.Started);
+                screen.Send(3,e,UnityEngine.InputSystem.TouchPhase.Began);
+                screen.Send(3,w,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.Greater(p.Cooldowns[Ability.E],0);
+                Assert.AreEqual(0,p.Cooldowns[Ability.W]);
+                Assert.IsNull(game.Router.Pending);
+            }
+        }
+
+        [UnityTest] public IEnumerator FlickStartingOutsideSkillsCannotCastOnRelease()
+        {
+            using(var screen=new TestScreen())
+            {
+                yield return null;
+                var start=Touch("Attack",1).position;
+                var end=Touch("Ability E",2).position;
+                var p=game.Simulation.Player;
+                var origin=p.Position;
+                screen.Send(1,start,UnityEngine.InputSystem.TouchPhase.Began);
+                screen.Send(1,end,UnityEngine.InputSystem.TouchPhase.Moved);
+                screen.Send(1,end,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.AreEqual(0,p.Cooldowns[Ability.E],"Release must not steal an attack gesture");
+                Assert.AreEqual(p.MaxMp,p.Mp);
+                Assert.Less(Vec2.Distance(origin,p.Position),1);
+                Assert.IsNull(game.Router.Pending);
+            }
+        }
+
+        [UnityTest] public IEnumerator SmallThumbDriftKeepsSmartAim()
+        {
+            var q=Touch("Ability Q",71);
+            var p=game.Simulation.Player;
+            var bot=game.Simulation.Bot;
+            game.Router.Begin(Ability.Q,71,q.position);
+            game.Router.Aim(71,q.position+Vector2.up*14*game.Hud.Scale);
+            Assert.Less(Vec2.Distance(bot.Position,game.Router.Destination()),.01f);
+            game.Router.Release(71,q.position+Vector2.up*14*game.Hud.Scale);
+            Assert.Less(bot.Hp,bot.MaxHp);
+            var e=Touch("Ability E",72);
+            float x=p.Position.X;
+            game.Router.Begin(Ability.E,72,e.position);
+            game.Router.Release(72,e.position+Vector2.left*17*game.Hud.Scale);
+            Assert.Greater(p.Position.X,x+5,"A tiny drift should not reverse a dash");
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator SmartAimHonorsManualTargetAndFallsBackToFacing()
+        {
+            var p=game.Simulation.Player;
+            Assert.AreSame(game.Simulation.Bot,game.AbilityTarget(Ability.R));
+            var camp=System.Linq.Enumerable.First(game.Simulation.Units,u=>u.Kind==UnitKind.Monster && u.Position.Y>0 && u.Position.X<0);
+            game.SelectAt(game.FollowCamera.WorldToScreenPoint(new Vector3(camp.Position.X,1,camp.Position.Y)));
+            Assert.AreSame(camp,game.AbilityTarget(Ability.Q));
+            Assert.AreSame(camp,game.AbilityTarget(Ability.R));
+            p.Move(new Vec2(-1,1),100);
+            Assert.IsNull(game.AbilityTarget(Ability.Q));
+            var q=Touch("Ability Q",46);
+            game.Router.Begin(Ability.Q,46,q.position);
+            Assert.AreEqual(p.Position.X+p.SkillRange(Ability.Q),game.Router.Destination().X,.001f);
+            game.Router.Cancel();
             yield return null;
         }
 
@@ -174,9 +308,17 @@ namespace Starfall.Mobile.Tests
             game.Router.Begin(Ability.R,5,cancel.position);
             game.Router.Release(5,GameObject.Find("Cancel aim").transform.position);
             Assert.AreEqual(0,m.Player.Cooldowns[Ability.R]);
-            var shield=Touch("Ability W",6);
-            GameObject.Find("Ability W").GetComponent<AbilityButton>().OnPointerDown(shield);
-            Assert.Greater(m.Player.Shield,0);
+            var anchor=Touch("Ability W",6);
+            var w=GameObject.Find("Ability W").GetComponent<AbilityButton>();
+            w.OnPointerDown(anchor);
+            Assert.AreEqual(Ability.W,game.Router.Pending);
+            anchor.position+=Vector2.right*50*game.Hud.Scale;
+            w.OnDrag(anchor);
+            var point=game.Router.Destination();
+            w.OnPointerUp(anchor);
+            var mark=m.Units.Single(u=>u.Team==Team.Blue && u.Kind==UnitKind.Anchor);
+            Assert.Less(Vec2.Distance(point,mark.Position),.001f);
+            Assert.Greater(mark.Position.X,m.Player.Position.X);
             yield return null;
         }
         // Batch-mode editors have no focused Game View. Only change a temporary settings
@@ -268,7 +410,7 @@ namespace Starfall.Mobile.Tests
                 Assert.AreEqual(80,player.Gold);
                 yield return screen.Tap("返回战场");
                 yield return screen.Tap("Ability W");
-                Assert.Greater(player.Shield,0);
+                Assert.IsTrue(game.Simulation.Units.Any(u=>u.Team==Team.Blue && u.Kind==UnitKind.Anchor));
                 player.Reward(0,1080);
                 game.Hud.Refresh(0);
                 yield return null;
@@ -311,7 +453,7 @@ namespace Starfall.Mobile.Tests
                 yield return null;
                 screen.Send(5,edge,UnityEngine.InputSystem.TouchPhase.Moved);
                 yield return null;
-                Assert.AreEqual(player.Position.X+MobileHero.RangeFor(Ability.R),game.Router.Destination().X,.01f);
+                Assert.AreEqual(player.Position.X+player.SkillRange(Ability.R),game.Router.Destination().X,.01f);
                 screen.Send(5,edge,UnityEngine.InputSystem.TouchPhase.Ended);
                 yield return null;
                 Assert.Greater(player.Cooldowns[Ability.R],0);
@@ -354,6 +496,1044 @@ namespace Starfall.Mobile.Tests
             Assert.IsFalse(Object.FindObjectOfType<MatchDriver>().Simulation.Started);
         }
 
+        [UnityTest] public IEnumerator HeroRunsCastsAndRespawnsWithoutLosingMovement()
+        {
+            game.enabled=false;
+            var hero=GameObject.Find("Blue Hero");
+            var body=hero.transform.Find("Body");
+            var left=body.Find("Left foot");
+            var right=body.Find("Right foot");
+            var hand=body.Find("Right arm");
+            var target=game.Simulation.Bot;
+            var move=Touch("Move",47);
+            game.Stick.OnPointerDown(move);
+            move.position+=Vector2.right*90*game.Hud.Scale;
+            game.Stick.OnDrag(move);
+            for(int tick=0;tick<6;tick++) game.Advance(1f/60);
+            Assert.Greater(Quaternion.Angle(left.localRotation,right.localRotation),20);
+            var run=hand.localRotation;
+            float origin=hero.transform.position.x;
+            game.Cast(Ability.Q,target.Position);
+            game.Advance(.05f);
+            Assert.Greater(hero.transform.position.x,origin);
+            Assert.Greater(Quaternion.Angle(run,hand.localRotation),25);
+            var cast=hand.localRotation;
+            game.Pause();
+            game.Advance(.13f);
+            Assert.Less(Quaternion.Angle(cast,hand.localRotation),.1f);
+            game.Resume();
+            game.Simulation.Player.TakeDamage(9999);
+            game.Advance(.12f);
+            Assert.IsTrue(hero.activeSelf);
+            Assert.Less(body.localScale.x,1);
+            for(int tick=0;tick<6;tick++) game.Advance(.1f);
+            Assert.IsFalse(hero.activeSelf);
+            for(int tick=0;tick<70;tick++) game.Advance(.1f);
+            Assert.IsTrue(hero.activeSelf);
+            Assert.AreEqual(-25,hero.transform.position.x,.01f);
+            Assert.That(body.localScale.y,Is.InRange(.95f,1.05f));
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator AnchorAndConstellationFollowSimulation()
+        {
+            game.enabled=false;
+            var mesh=GameObject.Find("Combat effects").GetComponent<MeshFilter>();
+            var match=game.Simulation;
+            var p=match.Player;
+            game.Cast(Ability.W,p.Position+new Vec2(-3,0));
+            game.Advance(.05f);
+            var mark=match.Units.Single(u=>u.Team==Team.Blue && u.Kind==UnitKind.Anchor);
+            Assert.Greater(mark.Hp,0);
+            game.Cast(Ability.Q,mark.Position);
+            game.Advance(.05f);
+            Assert.IsFalse(mark.IsAlive);
+            Assert.IsFalse(match.Units.Contains(mark));
+            int pulses=0;
+            match.Cue+=cue=>{if(cue.Owner==p && cue.Kind==EffectKind.Detonate) pulses++;};
+            game.Cast(Ability.R,match.Bot.Position);
+            for(int tick=0;tick<19;tick++)
+            {
+                game.Advance(.1f);
+                Assert.Greater(mesh.sharedMesh.vertexCount,0);
+            }
+            Assert.AreEqual(4,pulses);
+            Assert.IsFalse(match.Effects.Any(e=>e.Owner==p && e.Kind==EffectKind.Starfall));
+            Assert.AreEqual(1,GameObject.Find("Combat effects").GetComponents<MeshRenderer>().Length);
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator OutwardFlickAtWallDoesNotSpendManaOrStartMatch()
+        {
+            var p=game.Simulation.Player;
+            p.Move(new Vec2(-1,0),100);
+            foreach(var slot in new[]{Ability.E,Ability.Q})
+            {
+                var origin=Touch("Ability "+slot,19).position;
+                game.Router.Begin(slot,19,origin);
+                game.Router.Release(19,origin+Vector2.left*210*game.Hud.Scale);
+                Assert.AreEqual(p.MaxMp,p.Mp,slot.ToString());
+                Assert.AreEqual(0,p.Cooldowns[slot]);
+                Assert.IsFalse(game.Simulation.Started);
+            }
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator VerticalFlickAvoidsCancelAndDeathResetsDirection()
+        {
+            var p=game.Simulation.Player;
+            var origin=Touch("Ability E",19).position;
+            game.Router.Begin(Ability.E,19,origin);
+            var cancel=GameObject.Find("Cancel aim").transform.position;
+            game.Router.Aim(19,new Vector2(origin.x,cancel.y));
+            Assert.IsFalse(game.Router.Cancelling);
+            game.Router.Release(19,cancel);
+            Assert.AreEqual(p.MaxMp,p.Mp);
+            Assert.IsFalse(game.Simulation.Started);
+            var move=Touch("Move",17);
+            game.Stick.OnPointerDown(move);
+            move.position+=Vector2.left*80*game.Hud.Scale;
+            game.Stick.OnDrag(move);
+            game.Advance(.04f);
+            game.Router.Begin(Ability.E,19,origin);
+            Assert.Less(game.Router.Destination().X,p.Position.X);
+            p.TakeDamage(9999);
+            game.Advance(.05f);
+            Assert.IsNull(game.Router.Pending);
+            Assert.AreEqual(Vector2.zero,game.Stick.Value);
+            game.Advance(7);
+            game.Router.Begin(Ability.E,19,origin);
+            game.Router.Release(19,origin);
+            Assert.Greater(p.Position.X,-20,"Respawn must clear the previous movement");
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator HeroMenuReturnsToBattlePauseAndResult()
+        {
+            Click("Choose hero");
+            yield return null;
+            Assert.IsFalse(game.Ready);
+            Click("Pick Dusk");
+            Click("返回");
+            Assert.IsTrue(game.Ready);
+            Assert.AreEqual(HeroId.Starbud,game.Simulation.Player.Id);
+            Assert.IsFalse(game.Simulation.Started);
+            game.Attack();
+            yield return null;
+            Assert.IsNull(GameObject.Find("Choose hero"));
+            Click("Pause");
+            yield return null;
+            Click("换人重开");
+            yield return null;
+            Click("返回");
+            yield return null;
+            Assert.IsTrue(game.Simulation.Paused);
+            Click("继续战斗");
+            game.Simulation.Step(600,default);
+            yield return null;
+            yield return null;
+            Click("更换英雄");
+            yield return null;
+            Click("返回");
+            yield return null;
+            Assert.IsNotNull(GameObject.Find("Match result"));
+            Click("更换英雄");
+            yield return null;
+            Click("Pick Tide");
+            Click("Confirm hero");
+            yield return Reloaded(HeroId.Tide);
+            game.Cast(Ability.W,default);
+            Click("Pause");
+            yield return null;
+            Click("重新开始");
+            yield return Reloaded(HeroId.Tide);
+            Assert.AreEqual(0,game.Simulation.Effects.Count);
+            Assert.IsFalse(game.Simulation.Units.Any(u=>u is SummonedUnit));
+            Assert.AreEqual(0,game.Simulation.Player.Cooldowns[Ability.W]);
+        }
+
+        IEnumerator Reloaded(HeroId expected)
+        {
+            yield return null;
+            yield return null;
+            game=Object.FindObjectOfType<MatchDriver>();
+            Canvas.ForceUpdateCanvases();
+            Assert.AreEqual(expected,game.Simulation.Player.Id);
+            Assert.IsFalse(game.Simulation.Started);
+            Assert.IsTrue(game.Ready);
+            Assert.IsNull(game.Router.Pending);
+        }
+
+        IEnumerator PickHero(HeroId id)
+        {
+            Click("Choose hero");
+            yield return null;
+            Click("Pick "+id);
+            Click("Confirm hero");
+            yield return Reloaded(id);
+        }
+
+        [UnityTest] public IEnumerator OpponentSelectionSurvivesRestartButNotNewScene()
+        {
+            Click("Choose hero");
+            yield return null;
+            Click("Next opponent");
+            Click("Pick Moss");
+            Click("Confirm hero");
+            yield return Reloaded(HeroId.Moss);
+            Assert.AreEqual(HeroId.Ember,game.Simulation.Bot.Id);
+            Assert.AreEqual("炽尾",game.Hud.BotName);
+            game.Cast(Ability.W,game.Simulation.Player.Position+new Vec2(3,0));
+            Assert.IsTrue(game.Simulation.Units.Any(u=>u.Kind==UnitKind.Wall));
+            game.Restart();
+            yield return Reloaded(HeroId.Moss);
+            Assert.AreEqual(HeroId.Ember,game.Simulation.Bot.Id);
+            Assert.IsFalse(game.Simulation.Units.Any(u=>u is SummonedUnit));
+            yield return SceneManager.LoadSceneAsync("Main");
+            yield return Reloaded(HeroId.Starbud);
+            Assert.AreEqual(HeroId.Starbud,game.Simulation.Bot.Id);
+            Assert.AreEqual("焰角",game.Hud.BotName);
+        }
+
+        [UnityTest] public IEnumerator StarGateSecondTapReturnsWithoutCost()
+        {
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            Vec2 origin=p.Position;
+            using(var screen=new TestScreen())
+            {
+                yield return null;
+                yield return screen.Tap("Ability E");
+                game.Advance(.04f);
+                Assert.IsTrue(p.CanReturn);
+                Assert.IsNotNull(GameObject.Find("Recast"));
+                Assert.Greater(Vec2.Distance(origin,p.Position),5);
+                float mp=p.Mp,cd=p.Cooldowns[Ability.E];
+                yield return screen.Tap("Ability E");
+                Assert.IsFalse(p.CanReturn);
+                Assert.AreEqual(mp,p.Mp);
+                Assert.AreEqual(cd,p.Cooldowns[Ability.E]);
+                Assert.Less(Vec2.Distance(origin,p.Position),.001f);
+                game.Advance(.04f);
+                Assert.IsNull(GameObject.Find("Recast"));
+            }
+        }
+
+        [UnityTest] public IEnumerator ChargeScalesIndicatorAndCancelsCleanly()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            using(var screen=new TestScreen())
+            {
+                yield return null;
+                var q=Touch("Ability Q",1).position;
+                float baseline=p.SkillRange(Ability.Q);
+                screen.Send(1,q,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                game.Advance(.5f);
+                Assert.IsTrue(p.Charging);
+                Assert.Greater(p.SkillRange(Ability.Q),baseline);
+                Assert.IsNotNull(GameObject.Find("Charge"));
+                var ring=GameObject.Find("Skill range").GetComponent<LineRenderer>();
+                Assert.AreEqual(p.SkillRange(Ability.Q),ring.GetPosition(0).x-p.Position.X,.001f);
+                var cancel=GameObject.Find("Cancel aim").transform.position;
+                screen.Send(1,cancel,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.IsFalse(p.Charging);
+                Assert.AreEqual(baseline,p.SkillRange(Ability.Q));
+                Assert.AreEqual(p.MaxMp,p.Mp);
+                Assert.AreEqual(0,p.Cooldowns[Ability.Q]);
+                screen.Send(2,q,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                game.Advance(.15f);
+                game.Pause();
+                Assert.IsFalse(p.Charging);
+                Assert.IsNull(game.Router.Pending);
+                screen.Send(2,q,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                game.Resume();
+                Assert.AreEqual(0,p.Cooldowns[Ability.Q]);
+                screen.Send(3,q,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                game.Advance(MobileHero.ChargeDuration+.1f);
+                Assert.AreEqual(1,p.Charge,.001f);
+                float range=p.SkillRange(Ability.Q);
+                screen.Send(3,q+Vector2.left*92*game.Hud.Scale,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                var arrow=game.Simulation.Effects.Single(x=>x.Owner==p && x.Kind==EffectKind.Arrow);
+                Assert.AreEqual(range,Vec2.Distance(arrow.Start,arrow.End),.001f);
+                Assert.AreEqual(p.SkillCost(Ability.Q),p.MaxMp-p.Mp,.001f);
+                Assert.IsFalse(p.Charging);
+            }
+        }
+
+        [UnityTest] public IEnumerator GroundGesturesMatchAnchorSpringWallAndRoots()
+        {
+            foreach (var id in new[] { HeroId.Starbud, HeroId.Tide, HeroId.Moss })
+            {
+                game.RestartWith(id,HeroId.Starbud);
+                yield return Reloaded(id);
+                game.enabled=false;
+                var match=game.Simulation;
+                var p=match.Player;
+                Vec2 DragLeft(Ability slot)
+                {
+                    var button=Touch("Ability "+slot,61).position;
+                    var drag=button-Vector2.right*45*game.Hud.Scale;
+                    game.Router.Begin(slot,61,button);
+                    game.Router.Aim(61,drag);
+                    var point=game.Router.Destination();
+                    Assert.AreEqual(p.Position.X-p.SkillRange(slot)*.5f,point.X,.01f);
+                    Assert.AreEqual(p.Position.Y,point.Y,.01f);
+                    game.Router.Release(61,drag);
+                    return point;
+                }
+                var target=DragLeft(Ability.W);
+                if (id==HeroId.Tide)
+                {
+                    var spring=match.Effects.Single(e=>e.Kind==EffectKind.Spring);
+                    Assert.Less(Vec2.Distance(spring.End,target),.001f);
+                    continue;
+                }
+                var summon=match.Units.OfType<SummonedUnit>().Single();
+                Assert.Less(Vec2.Distance(summon.Position,target),.001f);
+                if (id==HeroId.Starbud) Assert.AreEqual(UnitKind.Anchor,summon.Kind);
+                else
+                {
+                    Assert.AreEqual(UnitKind.Wall,summon.Kind);
+                    Assert.AreEqual(-1,summon.Axis.Y,.001f);
+                    var roots=DragLeft(Ability.E);
+                    Assert.Less(Vec2.Distance(match.Effects.Single(e=>e.Kind==EffectKind.Root).End,roots),.001f);
+                }
+            }
+        }
+
+        [UnityTest] public IEnumerator ChargedShotReleasesAndRollUsesTheOtherThumb()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            using (var screen=new TestScreen())
+            {
+                yield return null;
+                var q=Touch("Ability Q",71).position;
+                screen.Send(71,q,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                game.Advance(1.5f);
+                Assert.AreEqual(1,p.Charge);
+                screen.Send(71,q+Vector2.right*120*game.Hud.Scale,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                var arrow=game.Simulation.Effects.Single(e=>e.Owner==p && e.Kind==EffectKind.Arrow);
+                Assert.AreEqual(14,Vec2.Distance(arrow.Start,arrow.End),.01f);
+                Assert.IsFalse(p.Charging);
+                var stick=Touch("Move",72).position;
+                screen.Send(72,stick,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                var drag=stick+Vector2.up*70*game.Hud.Scale;
+                screen.Send(72,drag,UnityEngine.InputSystem.TouchPhase.Moved);
+                yield return null;
+                var start=p.Position;
+                yield return screen.Tap("Ability E");
+                screen.Send(72,drag,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                game.Advance(.34f);
+                Assert.AreEqual(start.Y+p.SkillRange(Ability.E),p.Position.Y,.01f);
+                Assert.Greater(p.DoubleShotTime,0);
+                Assert.IsNotNull(GameObject.Find("Next arrow"));
+                game.Advance(4.1f);
+                Assert.IsNull(GameObject.Find("Next arrow"));
+            }
+        }
+
+        [UnityTest] public IEnumerator GaleTapsToPickAMarkAndDragsRainAcrossTheMap()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var match=game.Simulation;
+            var p=match.Player;
+            var bot=match.Bot;
+            var delta=p.Position+new Vec2(3,1)-bot.Position;
+            bot.Move(delta.Normalized,delta.Length/bot.Speed);
+            game.Advance(.01f);
+            Vector2 At(Vec2 point,float y=0) => game.FollowCamera.WorldToScreenPoint(new Vector3(point.X,y,point.Y));
+            using (var screen=new TestScreen())
+            {
+                yield return null;
+                yield return screen.Tap("Ability W");
+                Assert.IsTrue(game.Router.WaitingForPick);
+                Assert.IsFalse(match.Started);
+                Assert.IsNull(GameObject.Find("Aim stick"));
+                yield return screen.Tap("Cancel aim");
+                Assert.IsNull(game.Router.Pending);
+                yield return screen.Tap("Ability W");
+                var empty=At(p.Position);
+                screen.Send(2,empty,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                screen.Send(2,empty,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.IsNull(p.Marked);
+                Assert.IsFalse(match.Started);
+                Assert.AreEqual(p.MaxMp,p.Mp);
+                Assert.AreEqual(0,p.Cooldowns[Ability.W]);
+                yield return screen.Tap("Ability W");
+                var target=At(bot.Position,1);
+                screen.Send(3,target,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                Assert.AreSame(bot,game.Router.AimTarget);
+                screen.Send(3,target,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                Assert.AreSame(bot,p.Marked);
+                Assert.AreEqual(p.MaxMp-p.SkillCost(Ability.W),p.Mp);
+                Assert.IsNull(game.Router.Pending);
+                game.Advance(.04f);
+                Assert.IsNotNull(GameObject.Find("Wind mark"));
+                yield return screen.Tap("Ability R");
+                Assert.IsTrue(game.Router.WaitingForPick);
+                yield return screen.Tap("Ability R");
+                Assert.IsNull(game.Router.Pending);
+                yield return screen.Tap("Ability R");
+                var start=At(p.Position+new Vec2(2,-1));
+                screen.Send(4,start,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                screen.Send(4,start,UnityEngine.InputSystem.TouchPhase.Canceled);
+                yield return null;
+                Assert.IsNull(game.Router.Pending);
+                Assert.AreEqual(0,p.Cooldowns[Ability.R]);
+                yield return screen.Tap("Ability R");
+                screen.Send(5,start,UnityEngine.InputSystem.TouchPhase.Began);
+                yield return null;
+                var end=p.Position+new Vec2(4,1);
+                var release=At(end);
+                screen.Send(5,release,UnityEngine.InputSystem.TouchPhase.Moved);
+                yield return null;
+                Assert.Less(Vec2.Distance(game.Router.Destination(),end),.01f);
+                game.Advance(.04f);
+                screen.Send(5,release,UnityEngine.InputSystem.TouchPhase.Ended);
+                yield return null;
+                var rain=match.Effects.Single(e=>e.Owner==p && e.Kind==EffectKind.Volley);
+                Assert.Less(Vec2.Distance(rain.End,end),.01f);
+                Assert.Less(Vec2.Distance(rain.Focus,bot.Position),.01f);
+                Assert.IsNull(game.Router.Pending);
+                bot.TakeDamage(9999);
+                game.Advance(.04f);
+                Assert.IsNull(GameObject.Find("Wind mark"));
+            }
+        }
+
+        [UnityTest] public IEnumerator GaleSelectionCannotSurviveFocusLossOrDeath()
+        {
+            yield return PickHero(HeroId.Gale);
+            var p=game.Simulation.Player;
+            var w=Touch("Ability W",9).position;
+            game.Router.Begin(Ability.W,9,w);
+            game.Router.Release(9,w);
+            Assert.IsTrue(game.Router.WaitingForPick);
+            game.SendMessage("OnApplicationFocus",false);
+            Assert.IsNull(game.Router.Pending);
+            Assert.IsFalse(game.Simulation.Started);
+            var r=Touch("Ability R",10).position;
+            game.Router.Begin(Ability.R,10,r);
+            game.Router.Release(10,r);
+            Assert.IsTrue(game.Router.WaitingForPick);
+            p.TakeDamage(9999);
+            game.Advance(.05f);
+            Assert.IsNull(game.Router.Pending);
+            Assert.AreEqual(p.MaxMp,p.Mp);
+            Assert.AreEqual(0,p.Cooldowns[Ability.R]);
+        }
+
+        [UnityTest] public IEnumerator VolleyDistinguishesMarkTrackingFromDamageRadius()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            var bot=game.Simulation.Bot;
+            void AtDistance(float distance)
+            {
+                var delta=p.Position+new Vec2(distance,0)-bot.Position;
+                bot.Move(delta.Normalized,delta.Length/bot.Speed);
+            }
+            AtDistance(14.5f);
+            Assert.AreNotSame(bot,game.AbilityTarget(Ability.R),"The outer circle only tracks a wind mark");
+            AtDistance(13.8f);
+            Assert.AreSame(bot,game.AbilityTarget(Ability.R));
+            AtDistance(9);
+            game.Cast(Ability.W,bot.Position,bot);
+            AtDistance(15.3f);
+            Assert.AreNotSame(bot,game.AbilityTarget(Ability.R),"Tracking checks the marked unit's centre");
+            AtDistance(14.5f);
+            var r=Touch("Ability R",1).position;
+            game.Router.Begin(Ability.R,1,r);
+            Assert.AreSame(bot,game.Router.AimTarget);
+            game.Advance(.001f);
+            var impact=GameObject.Find("Skill footprint").GetComponent<LineRenderer>();
+            Assert.IsTrue(impact.enabled);
+            Assert.AreEqual(bot.Position.X+MobileHero.VolleyRadius,impact.GetPosition(0).x,.01f);
+            game.Router.Release(1,r+Vector2.right*MobileInputRouter.AimRadius*game.Hud.Scale);
+            var rain=game.Simulation.Effects.Single(e=>e.Kind==EffectKind.Volley);
+            Assert.AreEqual(bot.Position.X,rain.Focus.X,.01f);
+            Assert.AreEqual(p.Position.X+p.SkillRange(Ability.R),rain.End.X,.01f);
+        }
+
+        [UnityTest] public IEnumerator BoltHighlightsFirstHitAndGateShowsOnlyItsReturnPoint()
+        {
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            var bot=game.Simulation.Bot;
+            var blocker=game.Simulation.Units.First(u=>u.Kind==UnitKind.Minion && u.Team==Team.Red && Mathf.Abs(u.Position.Y)<1);
+            var delta=blocker.Position+(blocker.Position-p.Position).Normalized*.5f-bot.Position;
+            bot.Move(delta.Normalized,delta.Length/bot.Speed);
+            var q=Touch("Ability Q",1).position;
+            game.Router.Begin(Ability.Q,1,q);
+            game.Advance(.001f);
+            var focus=GameObject.Find("Target ring").GetComponent<LineRenderer>();
+            Assert.IsTrue(focus.enabled);
+            Assert.AreEqual(blocker.Position.Y,focus.GetPosition(0).z,.01f,"The front minion intercepts the bolt");
+            game.Router.Cancel();
+            var e=Touch("Ability E",2).position;
+            game.Router.Begin(Ability.E,2,e);
+            game.Router.Release(2,e);
+            p.Move(new Vec2(1,0),.3f);
+            game.Router.Begin(Ability.E,2,e);
+            game.Advance(.001f);
+            Assert.IsTrue(GameObject.Find("Target area").GetComponent<LineRenderer>().enabled);
+            Assert.IsFalse(GameObject.Find("Skill range").GetComponent<LineRenderer>().enabled);
+            Assert.Greater(Vec2.Distance(game.Router.Destination(),p.Position),p.SkillRange(Ability.E));
+            game.Router.Cancel();
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator InvalidExplicitLockDoesNotSpendOnAnotherEnemy()
+        {
+            foreach (var id in new[] { HeroId.Dusk, HeroId.Gale })
+            {
+                game.RestartWith(id,HeroId.Starbud);
+                yield return Reloaded(id);
+                game.enabled=false;
+                var match=game.Simulation;
+                var p=match.Player;
+                var slot=id==HeroId.Dusk ? Ability.R : Ability.W;
+                Unit invalid=match.Units.First(u=>u.Kind==UnitKind.Monster && u.Position.X<0 && u.Position.Y>0);
+                if (id==HeroId.Gale)
+                {
+                    var delta=p.Position+new Vec2(p.SkillRange(slot)+.5f,0)-match.Bot.Position;
+                    match.Bot.Move(delta.Normalized,delta.Length/match.Bot.Speed);
+                    invalid=match.Bot;
+                }
+                game.Advance(.01f);
+                var button=Touch("Ability "+slot,1).position;
+                game.Router.Begin(slot,1,button);
+                var automatic=game.Router.AimTarget;
+                Assert.IsNotNull(automatic);
+                Assert.AreNotSame(invalid,automatic);
+                game.SelectAt(game.FollowCamera.WorldToScreenPoint(new Vector3(invalid.Position.X,1,invalid.Position.Y)));
+                Assert.IsNull(game.Router.AimTarget,id.ToString());
+                game.Router.Release(1,button);
+                Assert.AreEqual(p.MaxMp,p.Mp);
+                Assert.AreEqual(0,p.Cooldowns[slot]);
+                Assert.IsFalse(match.Started);
+
+                // A fresh attempt can still choose the suggested unit. Gale confirms
+                // it on the map, while Dusk retains his one-tap execution.
+                game.Router.Begin(slot,2,button);
+                Assert.AreSame(automatic,game.Router.AimTarget);
+                game.Router.Release(2,button);
+                if (id == HeroId.Gale)
+                {
+                    Assert.IsTrue(game.Router.WaitingForPick);
+                    game.SelectAt(game.FollowCamera.WorldToScreenPoint(new Vector3(automatic.Position.X,1,automatic.Position.Y)));
+                    Assert.AreSame(automatic,p.Marked);
+                }
+                Assert.AreEqual(p.MaxMp-p.SkillCost(slot),p.Mp);
+            }
+        }
+
+        [UnityTest] public IEnumerator LostExplicitMarkTargetDoesNotRedirectToANeighbour()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var bot=game.Simulation.Bot;
+            var minion=game.Simulation.Units.First(u=>u.Kind==UnitKind.Minion && u.Team==Team.Red && Mathf.Abs(u.Position.Y)<1);
+            var delta=minion.Position+new Vec2(-1.5f,0)-bot.Position;
+            bot.Move(delta.Normalized,delta.Length/bot.Speed);
+            game.Advance(.01f);
+            var w=Touch("Ability W",1).position;
+            game.Router.Begin(Ability.W,1,w);
+            game.SelectAt(game.FollowCamera.WorldToScreenPoint(new Vector3(bot.Position.X,1,bot.Position.Y)));
+            Assert.AreSame(bot,game.Router.AimTarget);
+            bot.TakeDamage(9999);
+            Assert.IsNull(game.Router.AimTarget);
+            game.Router.Release(1,w);
+            var p=game.Simulation.Player;
+            Assert.IsNull(p.Marked);
+            Assert.AreEqual(0,p.Cooldowns[Ability.W]);
+            Assert.AreEqual(p.MaxMp,p.Mp);
+        }
+
+        [UnityTest] public IEnumerator DragMarkAndPointBlankShadowSwap()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            var camp=game.Simulation.Units.First(u=>u.Kind==UnitKind.Monster && u.Position.X<0 && u.Position.Y>0);
+            var w=Touch("Ability W",1).position;
+            game.Router.Begin(Ability.W,1,w);
+            Assert.AreSame(game.Simulation.Bot,game.Router.AimTarget);
+            var offset=camp.Position-p.Position;
+            var screen=new Vector2(offset.X,offset.Y*Mathf.Sin(55*Mathf.Deg2Rad)).normalized;
+            var drag=w+screen*(18+(MobileInputRouter.AimRadius-18)*offset.Length/p.SkillRange(Ability.W))*game.Hud.Scale;
+            game.Router.Aim(1,drag);
+            Assert.AreSame(camp,game.Router.AimTarget);
+            game.Router.Release(1,drag);
+            Assert.AreSame(camp,p.Marked);
+            var move=Touch("Move",2);
+            game.Stick.OnPointerDown(move);
+            move.position+=Vector2.up*62*game.Hud.Scale;
+            game.Stick.OnDrag(move);
+            var roll=Touch("Ability E",3).position;
+            var start=p.Position;
+            game.Router.Begin(Ability.E,3,roll);
+            game.Router.Release(3,roll+Vector2.left*72*game.Hud.Scale);
+            game.Stick.OnPointerUp(move);
+            game.Advance(.34f);
+            Assert.AreEqual(start.X,p.Position.X,.001f);
+            Assert.AreEqual(start.Y+p.SkillRange(Ability.E),p.Position.Y,.001f);
+            Assert.Greater(p.DoubleShotTime,0);
+            game.RestartWith(HeroId.Dusk,HeroId.Starbud);
+            yield return Reloaded(HeroId.Dusk);
+            game.enabled=false;
+            p=game.Simulation.Player;
+            using(var display=new TestScreen())
+            {
+                yield return null;
+                yield return display.Tap("Ability W");
+                game.Advance(.3f);
+                Assert.IsNotNull(p.Clone);
+                var dest=p.Clone.Position;
+                yield return display.Tap("Ability E");
+                Assert.IsNull(p.Clone);
+                Assert.AreEqual(0,Vec2.Distance(dest,p.Position),.001f);
+                var r=Touch("Ability R",3).position;
+                game.Router.Begin(Ability.R,3,r);
+                Assert.AreSame(game.Simulation.Bot,game.Router.AimTarget);
+                game.Router.Release(3,r+Vector2.left*75*game.Hud.Scale);
+                Assert.AreEqual(0,p.Cooldowns[Ability.R],"An empty drag cannot lock an unintended hero");
+                yield return display.Tap("Ability R");
+                Assert.IsTrue(game.Simulation.Effects.Any(x=>x.Kind==EffectKind.Hunt && x.Target==game.Simulation.Bot));
+            }
+        }
+
+        [UnityTest] public IEnumerator RosterSwitchesModelsAbilitiesAndIndicators()
+        {
+            var portraits=new HashSet<Sprite>();
+            var icons=new HashSet<Sprite>();
+            var names=new HashSet<string>();
+            var models=new HashSet<Mesh>();
+            foreach(HeroId id in System.Enum.GetValues(typeof(HeroId)))
+            {
+                if (!game.Simulation.Started) Click("Choose hero");
+                else
+                {
+                    Click("Pause");
+                    yield return null;
+                    Click("换人重开");
+                }
+                yield return null;
+                Click("Pick "+id);
+                Click("Confirm hero");
+                yield return Reloaded(id);
+                game.enabled=false;
+                var p=game.Simulation.Player;
+                Vec2 bolt=default, bounce=default;
+                game.Simulation.Cue+=cue=>{if(cue.Owner==p && cue.Kind==EffectKind.Bounce) bounce=cue.End;};
+                var eOrigin=Touch("Ability E",41).position;
+                game.Router.Begin(Ability.E,41,eOrigin);
+                game.Router.Aim(41,eOrigin+Vector2.up*185*game.Hud.Scale);
+                game.Advance(.01f);
+                if (p.Skill(Ability.E).Mobility)
+                {
+                    var arrow=GameObject.Find("Dash direction").GetComponent<LineRenderer>();
+                    Assert.IsTrue(arrow.enabled);
+                    var tip=game.FollowCamera.WorldToScreenPoint(arrow.GetPosition(1));
+                    Assert.Less(tip.y,Screen.height-70*game.Hud.Scale,id+" upward arrow must clear the scoreboard");
+                }
+                game.Router.Cancel();
+                game.Simulation.Spell+=(caster,slot,end)=>{ if(caster==p && slot==Ability.Q) bolt=end; };
+                Assert.IsTrue(names.Add(game.Hud.HeroName));
+                var labels=GameObject.Find("Hero stats").GetComponentsInChildren<Text>();
+                Assert.IsTrue(System.Array.Exists(labels,t=>t.text==game.Hud.HeroName));
+                Assert.IsTrue(portraits.Add(GameObject.Find("Portrait").transform.Find("Icon").GetComponent<Image>().sprite));
+                Assert.IsTrue(models.Add(GameObject.Find("Blue Hero").transform.Find("Body/Head").GetComponent<MeshFilter>().sharedMesh));
+                foreach(Ability a in System.Enum.GetValues(typeof(Ability)))
+                {
+                    var button=GameObject.Find("Ability "+a);
+                    var icon=button.transform.Find("Icon").GetComponent<Image>().sprite;
+                    Assert.IsTrue(icon && icons.Add(icon));
+                    var e=Touch(button.name,42);
+                    var spec=p.Skill(a);
+                    float budget=p.Mp;
+                    game.Router.Begin(a,42,e.position);
+                    Assert.AreEqual(a,game.Router.Pending,id+" cancel "+a);
+                    game.Router.Release(42,GameObject.Find("Cancel aim").transform.position);
+                    Assert.IsNull(game.Router.Pending);
+                    Assert.IsFalse(p.Charging);
+                    Assert.AreEqual(budget,p.Mp);
+                    Assert.AreEqual(0,p.Cooldowns[a]);
+                    game.Router.Begin(a,42,e.position);
+                    Assert.AreEqual(a,game.Router.Pending,id+" "+a);
+                    if (spec.Aim==AimMode.Wall || id==HeroId.Gale && a==Ability.R)
+                    {
+                        e.position+=(id==HeroId.Gale ? Vector2.right : Vector2.left)*72*game.Hud.Scale;
+                        game.Router.Aim(42,e.position);
+                    }
+                    game.Advance(.01f);
+                    var circle=GameObject.Find("Skill range").GetComponent<LineRenderer>();
+                    bool swapping=a==Ability.E && p.Clone?.IsAlive==true;
+                    Assert.AreEqual(spec.Range>0 && !swapping,circle.enabled,id+" "+a);
+                    if (circle.enabled) Assert.AreEqual(p.SkillRange(a),circle.GetPosition(0).x-p.Position.X,.001f);
+                    if (spec.Aim==AimMode.Ground)
+                    {
+                        var area=GameObject.Find("Target area").GetComponent<LineRenderer>();
+                        Assert.AreEqual(spec.Radius,area.GetPosition(0).x-game.Router.Destination().X,.001f);
+                    }
+                    if (spec.Aim==AimMode.Target || spec.Aim==AimMode.Homing) Assert.IsNotNull(game.Router.AimTarget);
+                    var marker=GameObject.Find("Aim path").GetComponent<LineRenderer>().GetPosition(1);
+                    float mp=p.Mp;
+                    float range=p.SkillRange(a);
+                    game.Router.Release(42,e.position);
+                    if (id == HeroId.Gale && a == Ability.W)
+                    {
+                        var bot=game.Simulation.Bot;
+                        Assert.IsTrue(game.Router.WaitingForPick);
+                        game.SelectAt(game.FollowCamera.WorldToScreenPoint(new Vector3(bot.Position.X,1,bot.Position.Y)));
+                        Assert.AreSame(bot,p.Marked);
+                    }
+                    Assert.AreEqual(spec.Cost,mp-p.Mp,.001f,id+" "+a);
+                    if (a==Ability.Q)
+                    {
+                        var endpoint=id==HeroId.Starbud ? bounce : id==HeroId.Moss ?
+                            game.Simulation.Effects.Single(x=>x.Owner==p && x.Kind==EffectKind.Rock).End : bolt;
+                        Assert.AreEqual(marker.x,endpoint.X,.001f,id.ToString());
+                        Assert.AreEqual(marker.z,endpoint.Y,.001f,id.ToString());
+                        if (id==HeroId.Gale) Assert.AreEqual(range,Vec2.Distance(p.Position,bolt),.001f);
+                    }
+                    game.Advance(id==HeroId.Gale && a==Ability.E ? .34f : .05f);
+                    Assert.Greater(p.Cooldowns[a],0);
+                    var shade=System.Array.Find(button.GetComponentsInChildren<Image>(),x=>x.type==Image.Type.Filled);
+                    Assert.AreEqual(p.IsRecast(a)?0:p.Cooldowns[a]/p.SkillCooldown(a),shade.fillAmount,.001f);
+                }
+                if (System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1")
+                    yield return RenderHeroSpells(id);
+            }
+            Assert.AreEqual(6,names.Count);
+            Assert.AreEqual(24,icons.Count);
+        }
+
+        IEnumerator RenderHeroSpells(HeroId id)
+        {
+            var cam=game.FollowCamera;
+            var canvas=game.Hud.GetComponent<Canvas>();
+            var rt=RenderTexture.GetTemporary(1560,720,24);
+            cam.targetTexture=rt;
+            cam.aspect=1560f/720;
+            canvas.renderMode=RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera=cam;
+            canvas.planeDistance=2;
+            canvas.GetComponent<CanvasScaler>().enabled=false;
+            canvas.scaleFactor=1;
+            yield return null;
+            for(int i=0;i<16;i++)
+            {
+                game.Advance(.05f);
+                Save(cam,rt,"heroes/"+id+"-"+i.ToString("D2"));
+            }
+            cam.targetTexture=null;
+            RenderTexture.ReleaseTemporary(rt);
+            canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+            canvas.GetComponent<CanvasScaler>().enabled=true;
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator GaleDrawsReleasesRollsAndRespawns()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var p=game.Simulation.Player;
+            var root=GameObject.Find("Blue Hero").transform;
+            var body=root.Find("Body");
+            var bow=body.Find("Recurve bow");
+            var arrow=bow.Find("Nocked arrow");
+            var upper=bow.Find("Upper string");
+            var lower=bow.Find("Lower string");
+            var hand=body.Find("Drawing hand");
+            var mesh=GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh;
+            Assert.IsFalse(arrow.gameObject.activeSelf);
+            Assert.Greater(bow.GetComponent<MeshFilter>().sharedMesh.bounds.size.y,1.7f);
+            bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
+            if (record) Portrait(game.FollowCamera,body,"idle");
+            var start=Touch("Ability Q",72).position;
+            var aim=start+Vector2.right*80*game.Hud.Scale;
+            game.Router.Begin(Ability.Q,72,start);
+            game.Router.Aim(72,aim);
+            game.Advance(.1f);
+            float slack=upper.localScale.z;
+            Assert.IsTrue(arrow.gameObject.activeSelf);
+            for (int i=0;i<14;i++) game.Advance(.1f);
+            Assert.AreEqual(1,p.Charge);
+            Assert.Greater(upper.localScale.z,slack);
+            Assert.Less(Vector3.Distance(arrow.position,hand.position),.001f);
+            foreach(var line in new[]{upper,lower})
+                Assert.Less(Vector3.Distance(arrow.position,line.TransformPoint(Vector3.forward)),.001f);
+            Assert.Greater(mesh.vertexCount,0);
+            if (record) Portrait(game.FollowCamera,body,"draw");
+            game.Router.Release(72,aim);
+            game.Advance(.1f);
+            game.Advance(.05f);
+            Assert.IsFalse(arrow.gameObject.activeSelf);
+            Assert.IsTrue(game.Simulation.Effects.Any(e=>e.Kind==EffectKind.Arrow));
+            game.Cast(Ability.E,p.Position+new Vec2(4,0));
+            game.Advance(.15f);
+            Assert.IsTrue(p.Rolling);
+            Assert.Less(body.up.y,-.4f);
+            var pose=body.rotation;
+            game.Pause();
+            game.Advance(.4f);
+            Assert.Less(Quaternion.Angle(pose,body.rotation),.01f);
+            game.Resume();
+            game.Advance(.2f);
+            Assert.IsFalse(p.Rolling);
+            Assert.Greater(p.DoubleShotTime,0);
+            Assert.AreSame(mesh,GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh);
+            p.TakeDamage(9999);
+            game.Advance(.6f);
+            Assert.IsFalse(root.gameObject.activeSelf);
+            for (int i=0;i<70;i++) game.Advance(.1f);
+            Assert.IsTrue(root.gameObject.activeSelf);
+            Assert.IsFalse(arrow.gameObject.activeSelf);
+            Assert.IsNull(GameObject.Find("Next arrow"));
+        }
+
+        static void Portrait(Camera cam,Transform body,string pose)
+        {
+            // Capture the actual posed meshes without the arena, shadow or HUD.
+            var parts=body.GetComponentsInChildren<MeshRenderer>(true);
+            int mask=cam.cullingMask;
+            var clear=cam.clearFlags;
+            var color=cam.backgroundColor;
+            var position=cam.transform.position;
+            float size=cam.orthographicSize, aspect=cam.aspect;
+            var rt=RenderTexture.GetTemporary(768,768,24);
+            try
+            {
+                foreach(var part in parts) part.gameObject.layer=30;
+                cam.cullingMask=1<<30;
+                cam.targetTexture=rt;
+                cam.aspect=1;
+                cam.orthographicSize=1.82f;
+                cam.clearFlags=CameraClearFlags.SolidColor;
+                cam.backgroundColor=Color.magenta;
+                cam.transform.position=body.parent.position+Vector3.up*.94f-cam.transform.forward*32;
+                Save(cam,rt,"gale/"+pose);
+            }
+            finally
+            {
+                foreach(var part in parts) part.gameObject.layer=body.parent.gameObject.layer;
+                cam.targetTexture=null;
+                cam.cullingMask=mask;
+                cam.clearFlags=clear;
+                cam.backgroundColor=color;
+                cam.transform.position=position;
+                cam.orthographicSize=size;
+                cam.aspect=aspect;
+                RenderTexture.ReleaseTemporary(rt);
+            }
+        }
+
+        [UnityTest] public IEnumerator GaleDrawsWhenAMarkedEnemyParries()
+        {
+            game.RestartWith(HeroId.Gale,HeroId.Ember);
+            yield return Reloaded(HeroId.Gale);
+            game.enabled=false;
+            var match=game.Simulation;
+            var hero=match.Player;
+            var bot=match.Bot;
+            hero.Move(bot.Position-hero.Position,.5f);
+            game.Cast(Ability.W,bot.Position,bot);
+            Assert.AreSame(bot,hero.Marked);
+            Assert.IsTrue(bot.Cast(Ability.W,bot.Position));
+            Assert.IsTrue(hero.Attack(bot));
+            Assert.AreEqual(0,bot.ParryTime);
+            Assert.AreEqual(bot.MaxHp,bot.Hp);
+            Assert.AreEqual(0,hero.Energy);
+            game.Advance(1f/60);
+            Assert.IsNotNull(GameObject.Find("Nocked arrow"),"A parried shot still leaves the bow");
+        }
+
+        [UnityTest] public IEnumerator GaleDisplaysEmpoweredShotUntilTheNextAttack()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var m=game.Simulation;
+            var hero=m.Player;
+            var boss=m.Units.First(u=>u.Kind==UnitKind.Boss && u.Position.Y>0);
+            m.Start();
+            Assert.IsTrue(m.Attack(boss));
+            for(int i=0;i<90 && hero.Energy<hero.MaxEnergy;i++) game.Advance(.05f);
+            Assert.AreEqual(hero.MaxEnergy,hero.Energy);
+            Assert.AreEqual("强化射击",GameObject.Find("Next arrow").GetComponentInChildren<Text>().text);
+            m.StopAttack();
+            game.Cast(Ability.E,boss.Position);
+            game.Advance(.34f);
+            Assert.AreEqual("强化双箭",GameObject.Find("Next arrow").GetComponentInChildren<Text>().text);
+            Assert.IsTrue(m.Attack(boss));
+            game.Advance(.05f);
+            Assert.AreEqual(0,hero.Energy);
+            Assert.IsNull(GameObject.Find("Next arrow"));
+            Assert.IsTrue(m.Effects.Any(e=>e.Owner==hero && e.Kind==EffectKind.Shot));
+            var arrow=GameObject.Find("Blue Hero").transform.Find("Body/Recurve bow/Nocked arrow");
+            Assert.IsTrue(arrow.gameObject.activeSelf);
+            float afterFirst=boss.Hp;
+            for(int i=0;i<7;i++)
+            {
+                game.Advance(1f/30);
+                Assert.IsFalse(arrow.gameObject.activeSelf,"The second impact must not restart the draw");
+            }
+            Assert.Less(boss.Hp,afterFirst);
+        }
+
+        [UnityTest] public IEnumerator GaleCombatKeepsOneMeshThroughTheFinalStorm()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var match=game.Simulation;
+            var hero=match.Player;
+            var target=match.Bot;
+            var mesh=GameObject.Find("Combat effects").GetComponent<MeshFilter>();
+            var original=mesh.sharedMesh;
+            var cam=game.FollowCamera;
+            var canvas=game.Hud.GetComponent<Canvas>();
+            bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
+            var rt=record ? RenderTexture.GetTemporary(1560,720,24) : null;
+            int rounds=0,storm=0,draw=0,shots=0,peak=0;
+            match.Cue+=cue=>{
+                if (cue.Owner!=hero) return;
+                switch (cue.Kind)
+                {
+                    case EffectKind.Volley: rounds++; break;
+                    case EffectKind.Windstorm: storm++; break;
+                    case EffectKind.FullDraw: draw++; break;
+                    case EffectKind.WindShot:
+                    case EffectKind.Shot: shots++; break;
+                }
+            };
+            try
+            {
+                if (record)
+                {
+                    cam.targetTexture=rt;
+                    cam.aspect=1560f/720;
+                    canvas.renderMode=RenderMode.ScreenSpaceCamera;
+                    canvas.worldCamera=cam;
+                    canvas.planeDistance=2;
+                    canvas.GetComponent<CanvasScaler>().enabled=false;
+                    canvas.scaleFactor=1;
+                    yield return null;
+                }
+                var q=RectTransformUtility.WorldToScreenPoint(record ? cam : null,GameObject.Find("Ability Q").transform.position);
+                for(int frame=0;frame<100;frame++)
+                {
+                    if(frame==2) game.Cast(Ability.W,target.Position,target);
+                    if(frame==9) game.Cast(Ability.E,hero.Position+new Vec2(4,-1));
+                    if(frame==18) game.Attack();
+                    if(frame==24) { match.StopAttack(); game.Router.Begin(Ability.Q,12,q); }
+                    if(frame==55) game.Router.Release(12,q);
+                    if(frame==60) game.Cast(Ability.R,target.Position);
+                    game.Advance(.05f);
+                    peak=Mathf.Max(peak,original.vertexCount);
+                    if(record) Save(cam,rt,"gale/combat/"+frame.ToString("D3"));
+                }
+                Assert.AreEqual(2,shots);
+                Assert.AreEqual(1,draw);
+                Assert.AreEqual(MobileHero.VolleyCount-1,rounds);
+                Assert.AreEqual(1,storm);
+                Assert.AreSame(original,mesh.sharedMesh);
+                Assert.That(peak,Is.InRange(1,8192));
+                Debug.Log("Gale peak effect vertices: "+peak);
+            }
+            finally
+            {
+                if (record)
+                {
+                    cam.targetTexture=null;
+                    RenderTexture.ReleaseTemporary(rt);
+                }
+            }
+        }
+
+        [UnityTest] public IEnumerator RenderGaleControlsOnPhoneAndTablet()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device");
+            foreach(var size in new[]{new Vector2Int(1560,720),new Vector2Int(1200,900)})
+            {
+                game.RestartWith(HeroId.Gale,HeroId.Starbud);
+                yield return Reloaded(HeroId.Gale);
+                game.enabled=false;
+                var p=game.Simulation.Player;
+                var bot=game.Simulation.Bot;
+                var cam=game.FollowCamera;
+                var canvas=game.Hud.GetComponent<Canvas>();
+                var rt=RenderTexture.GetTemporary(size.x,size.y,24);
+                try
+                {
+                    cam.targetTexture=rt;
+                    cam.aspect=(float)size.x/size.y;
+                    canvas.renderMode=RenderMode.ScreenSpaceCamera;
+                    canvas.worldCamera=cam;
+                    canvas.planeDistance=2;
+                    canvas.GetComponent<CanvasScaler>().enabled=false;
+                    canvas.scaleFactor=Mathf.Min(size.x/1160f,size.y/720f);
+                    yield return null;
+                    game.Advance(.1f);
+                    var path="gale/hud-"+size.x+"-";
+                    Vector2 ButtonAt(Ability a) => RectTransformUtility.WorldToScreenPoint(cam,GameObject.Find("Ability "+a).transform.position);
+                    var w=ButtonAt(Ability.W);
+                    game.Router.Begin(Ability.W,1,w);
+                    game.Router.Release(1,w);
+                    game.Advance(.1f);
+                    Assert.IsTrue(game.Router.WaitingForPick);
+                    Save(cam,rt,path+"pick");
+                    game.SelectAt(cam.WorldToScreenPoint(new Vector3(bot.Position.X,1,bot.Position.Y)));
+                    Assert.AreSame(bot,p.Marked);
+                    var e=ButtonAt(Ability.E);
+                    game.Router.Begin(Ability.E,2,e);
+                    game.Router.Release(2,e+Vector2.right*80*game.Hud.Scale);
+                    game.Advance(.36f);
+                    Assert.IsNotNull(GameObject.Find("Next arrow"));
+                    Assert.IsNotNull(GameObject.Find("Wind mark"));
+                    Save(cam,rt,path+"double");
+                    var q=ButtonAt(Ability.Q);
+                    game.Router.Begin(Ability.Q,3,q);
+                    for(int i=0;i<16;i++) game.Advance(.1f);
+                    Assert.AreEqual(1,p.Charge);
+                    Save(cam,rt,path+"charge");
+                    game.Router.Cancel();
+                    var r=ButtonAt(Ability.R);
+                    game.Router.Begin(Ability.R,4,r);
+                    game.Router.Release(4,r);
+                    game.Advance(.1f);
+                    Assert.IsTrue(game.Router.WaitingForPick);
+                    Save(cam,rt,path+"area");
+                    game.Router.Cancel();
+                }
+                finally
+                {
+                    cam.targetTexture=null;
+                    RenderTexture.ReleaseTemporary(rt);
+                }
+            }
+        }
+
         [UnityTest] public IEnumerator RenderPhoneAndTablet()
         {
             if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device");
@@ -373,6 +1553,34 @@ namespace Starfall.Mobile.Tests
                 yield return null;
                 yield return null;
                 Save(cam,rt,"mobile-"+size.x);
+                game.ChooseHero();
+                yield return null;
+                GameObject.Find(size.x==1560?"Pick Ember":"Pick Dusk").GetComponent<Button>().onClick.Invoke();
+                Save(cam,rt,"heroes/roster-"+size.x);
+                game.Hud.BackFromHeroes();
+                var dash=RectTransformUtility.WorldToScreenPoint(cam,GameObject.Find("Ability E").transform.position);
+                game.Router.Begin(Ability.E,18,dash);
+                game.Router.Aim(18,dash+new Vector2(15,182)*game.Hud.Scale);
+                yield return null;
+                var arrow=GameObject.Find("Dash direction").GetComponent<LineRenderer>();
+                Assert.IsTrue(arrow.enabled && !game.Router.Cancelling);
+                Assert.AreEqual(game.Router.Destination().Y,arrow.GetPosition(1).z,.001f);
+                var guide=GameObject.Find("Skill guide").GetComponent<RectTransform>();
+                var lowerEdge=cam.WorldToScreenPoint(guide.TransformPoint(new Vector3(0,guide.rect.yMin,0)));
+                var tip=cam.WorldToScreenPoint(arrow.transform.TransformPoint(arrow.GetPosition(1)));
+                Assert.Less(tip.y+8*game.Hud.Scale,lowerEdge.y,"The guide must leave the upward dash arrow clear");
+                Assert.IsNull(GameObject.Find("Scoreboard"));
+                Save(cam,rt,"heroes/dash-"+size.x);
+                var cancel=RectTransformUtility.WorldToScreenPoint(cam,GameObject.Find("Cancel aim").transform.position);
+                game.Router.Aim(18,cancel);
+                yield return null;
+                Assert.IsTrue(game.Router.Cancelling);
+                Save(cam,rt,"heroes/cancel-"+size.x);
+                game.Router.Release(18,cancel);
+                Assert.IsFalse(game.Simulation.Started);
+                yield return null;
+                Assert.IsFalse(arrow.enabled);
+                Assert.IsNotNull(GameObject.Find("Scoreboard"));
                 if(size.x==1560)
                 {
                     game.Pause(true);
@@ -390,6 +1598,56 @@ namespace Starfall.Mobile.Tests
                 RenderTexture.ReleaseTemporary(rt);
             }
         }
+        [UnityTest] public IEnumerator RenderCombat()
+        {
+            if (SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null) Assert.Ignore("Requires a graphics device");
+            var canvas=game.Hud.GetComponent<Canvas>();
+            var cam=game.FollowCamera;
+            var rt=RenderTexture.GetTemporary(1560,720,24);
+            cam.targetTexture=rt;
+            cam.aspect=1560f/720;
+            canvas.renderMode=RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera=cam;
+            canvas.planeDistance=2;
+            canvas.GetComponent<CanvasScaler>().enabled=false;
+            canvas.scaleFactor=1;
+            yield return null;
+            game.enabled=false;
+            var match=game.Simulation;
+            bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
+            var move=new PointerEventData(EventSystem.current) {pointerId=77,position=new Vector2(175,150)};
+            if (record) Directory.CreateDirectory("../output/combat");
+            try
+            {
+                for(int frame=0;frame<96;frame++)
+                {
+                    if (frame==1)
+                    {
+                        game.Stick.OnPointerDown(move);
+                        move.position+=new Vector2(54,-8);
+                        game.Stick.OnDrag(move);
+                    }
+                    if (frame==5) game.Cast(Ability.Q,match.Bot.Position);
+                    if (frame==11) game.Stick.OnPointerUp(move);
+                    if (frame==15) game.Cast(Ability.W,match.Bot.Position);
+                    if (frame==29) game.Cast(Ability.E,new Vec2(3.7f,3.4f));
+                    if (frame==42) game.Cast(Ability.R,match.Bot.Position);
+                    if (frame==57) game.Attack();
+                    for(int step=0;step<3;step++) game.Advance(1f/60);
+                    string key=frame switch {7=>"bolt",20=>"anchor",30=>"dash",48=>"storm",54=>"impact",_=>null};
+                    if (key!=null) Save(cam,rt,"mobile-"+key);
+                    if (record) Save(cam,rt,"combat/"+frame.ToString("D3"));
+                }
+                Assert.Greater(match.Player.Cooldowns[Ability.R],0);
+                Assert.IsFalse(match.Effects.Any(e=>e.Owner==match.Player && e.Kind==EffectKind.Starfall));
+            }
+            finally
+            {
+                cam.targetTexture=null;
+                RenderTexture.ReleaseTemporary(rt);
+            }
+        }
+
         static void Save(Camera cam,RenderTexture rt,string name)
         {
             Canvas.ForceUpdateCanvases();
@@ -401,7 +1659,7 @@ namespace Starfall.Mobile.Tests
             shot.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
             shot.Apply();
             RenderTexture.active=prev;
-            Directory.CreateDirectory("../output");
+            Directory.CreateDirectory(Path.GetDirectoryName("../output/"+name));
             File.WriteAllBytes("../output/"+name+".png",shot.EncodeToPNG());
             Object.Destroy(shot);
         }

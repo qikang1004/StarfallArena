@@ -10,7 +10,6 @@ namespace Starfall.Mobile.UI
     {
         public Font Typeface;
         public Texture2D Atlas;
-        public static readonly string[] Abilities = { "星星弹", "星光护盾", "星辰冲击", "星河爆发" };
         public VirtualJoystick Stick { get; private set; }
         public AttackButton Attack { get; private set; }
         public float Scale => canvas.scaleFactor;
@@ -19,15 +18,23 @@ namespace Starfall.Mobile.UI
         MatchDriver driver;
         MatchSimulation match;
         Canvas canvas;
-        RectTransform safe, toast, cancel, aimStick, thumb;
+        RectTransform safe, scoreboard, toast, cancel, aimStick, thumb, aimInfo, recast;
         Rect lastSafe;
         Vector2 lastSize;
-        Image health, mana, xp, cancelTint;
-        readonly Image[] stars = new Image[3], items = new Image[6];
+        Image health, mana, xp, cancelTint, energy, charge;
+        readonly Image[] items = new Image[6];
         readonly Text[] kills = new Text[2], baseText = new Text[2];
         readonly Image[] baseHp = new Image[2];
         readonly Unit[] crystals = new Unit[2];
-        Text hpText, mpText, level, clock, gold, message, soundLabel;
+        Text hpText, mpText, level, clock, gold, message, soundLabel, cancelLabel;
+        Text resource, instruction, recastLabel;
+        RectTransform mark, nextArrow;
+        Text markLabel, arrowLabel;
+        int markSeconds, arrowState;
+        Color heroColor;
+        int previousEnergy = -1, recastTenths = -1;
+        string activeInstruction, previousHint;
+        Ability previousSlot;
         float toastTime, nextRefresh;
         bool wasAiming;
         readonly Image[] shade = new Image[4];
@@ -42,6 +49,7 @@ namespace Starfall.Mobile.UI
             match = game.Simulation;
             canvas = GetComponent<Canvas>();
             Kit = new HudKit(Typeface, Atlas);
+            LoadHeroArt();
             var floor = Full(transform,"Tap to select");
             Skin(floor,Color.clear,Icon.Plain,true);
             floor.gameObject.AddComponent<BattleTap>().Driver = driver;
@@ -54,15 +62,24 @@ namespace Starfall.Mobile.UI
             Controls();
             toast = Plate(safe,"Battle message",Top,0,-99,376,43,Hex(0x739bb6),Navy);
             message = Kit.Label(toast,"",19,0,1,White);
+            // Share the scoreboard row so an upward flick always leaves the landing marker visible.
+            aimInfo = Plate(safe,"Skill guide",Top,0,-30,400,48,heroColor,Ink);
+            instruction = Kit.Label(aimInfo,"",19,0,1,White,380);
+            charge = Bar(aimInfo,"Charge",0,-23,350,11,Gold);
+            aimInfo.gameObject.SetActive(false);
             aimStick = Disk(transform,0,0,192,Hex(0xbaffff,.38f)).rectTransform;
             aimStick.name = "Aim stick";
             Disk(aimStick,0,0,184,Hex(0x123157,.51f));
             thumb=Disk(aimStick,0,0,48,Ice).rectTransform;
             Disk(thumb,0,0,39,Aqua);
             aimStick.gameObject.SetActive(false);
-            cancel = Plate(safe,"Cancel aim",BottomRight,-137,505,218,64,Coral,Navy);
+            // Leave the vertical flick paths from both E and R clear.
+            cancel = Plate(safe,"Cancel aim",TopRight,-149,-155,102,88,Coral,Navy);
             cancelTint = cancel.GetChild(1).GetComponent<Image>();
-            Kit.Label(cancel,"×  拖远或滑到此处取消",18,0,1,White);
+            Kit.Label(cancel,"×",35,0,17,White);
+            cancelLabel = Kit.Label(cancel,"移入取消",18,0,-18,White);
+            if (match.Player.Id == HeroId.Gale)
+                Bind(cancel,()=>driver.Router.Cancel());
             cancel.gameObject.SetActive(false);
             Menus();
             SoundState();
@@ -82,21 +99,21 @@ namespace Starfall.Mobile.UI
 
         void Score()
         {
-            var strip = Plate(safe,"Scoreboard",Top,0,-23,478,84,Gold,Navy);
+            scoreboard = Plate(safe,"Scoreboard",Top,0,-23,478,84,Gold,Navy);
             for (int i=0;i<2;i++)
             {
                 int side = i*2-1;
                 Color tint = i==0 ? Aqua : Coral;
                 foreach (var unit in match.Units)
                     if (unit.Kind == UnitKind.Base && (int)unit.Team == i) crystals[i] = unit;
-                var gem = ImageAt(strip,"Crystal",tint,side*207,-7,19,19);
+                var gem = ImageAt(scoreboard,"Crystal",tint,side*207,-7,19,19);
                 gem.rectTransform.localRotation = Quaternion.Euler(0,0,45);
                 ImageAt(gem.transform,"Shine",White,-3,3,6,6);
-                baseText[i] = Kit.Label(strip,"100%",16,side*154,0,Ice);
-                baseHp[i] = Bar(strip,"Crystal health",side*154,-18,72,11,tint);
-                kills[i] = Kit.Label(strip,"0",34,side*88,-7,tint);
+                baseText[i] = Kit.Label(scoreboard,"100%",16,side*154,0,Ice);
+                baseHp[i] = Bar(scoreboard,"Crystal health",side*154,-18,72,11,tint);
+                kills[i] = Kit.Label(scoreboard,"0",34,side*88,-7,tint);
             }
-            var timer = Plate(strip,"Clock",Center,0,-12,119,73,Gold,Ink);
+            var timer = Plate(scoreboard,"Clock",Center,0,-12,119,73,Gold,Ink);
             clock = Kit.Label(timer,"00:00",25,0,-2,White);
             Disk(timer,0,-34,20,Gold,Icon.Star);
             var pause = Plate(safe,"Pause",TopRight,-50,-48,66,61,Gold,Navy);
@@ -139,14 +156,24 @@ namespace Starfall.Mobile.UI
 
         void Stats()
         {
-            var stats = Plate(safe,"Starbud",Bottom,-99,65,328,106,Gold,Navy);
-            var face = Medallion(stats,"Portrait",Center,-110,0,91,Gold,Icon.Portrait);
+            var stats = Plate(safe,"Hero stats",Bottom,-99,65,328,106,Gold,Navy);
+            var face = Medallion(stats,"Portrait",Center,-110,0,91,Gold,Portrait(match.Player.Id));
             face.raycastTarget = false;
             Disk(face.transform,31,-28,36,Gold);
             Disk(face.transform,31,-28,31,Ink);
             level = Kit.Label(face.transform,"1",18,31,-27,White);
-            Kit.Label(stats,"星宝",19,-34,32,White);
-            for (int i=0;i<3;i++) stars[i] = Disk(stats,72+i*28,32,23,Ice,Icon.Star);
+            Kit.Label(stats,HeroName,19,-34,32,White);
+            heroColor = Hex(Heroes[(int)match.Player.Id].color);
+            Disk(stats,12,32,27,White).sprite = skills[(int)match.Player.Id,0];
+            energy = Bar(stats,"Passive energy",88,26,111,10,heroColor);
+            resource = Kit.Label(stats,"",15,88,39,Ice,114);
+            if (match.Player.Id == HeroId.Gale)
+            {
+                mark = Plate(stats,"Wind mark",Center,80,72,160,38,heroColor,Ink);
+                Disk(mark,-58,1,28,White).sprite = SkillIcon(HeroId.Gale,(int)Ability.W);
+                markLabel = Kit.Label(mark,"",17,17,1,heroColor);
+                mark.gameObject.SetActive(false);
+            }
             health = Bar(stats,"HP",45,6,203,23,Hex(0x17bd85));
             mana = Bar(stats,"MP",45,-17,203,20,Hex(0x1a8cea));
             xp = Bar(stats,"XP",45,-34,203,9,Gold);
@@ -177,11 +204,17 @@ namespace Starfall.Mobile.UI
             Disk(Stick.Handle,0,1,76,Hex(0x1687c5));
             Disk(Stick.Handle,0,5,66,Hex(0x57c5fb));
             Disk(Stick.Handle,0,5,48,White,Icon.Star);
-            var recall = Medallion(safe,"Recall",Bottom,120,69,86,Ice,Icon.Recall);
+            var recall = Medallion(safe,"Recall",Bottom,120,69,86,Ice,SpriteFor(Icon.Recall));
             Bind(recall.rectTransform,driver.Recall);
-            var attack = Medallion(safe,"Attack",BottomRight,-110,105,153,Gold,Icon.Attack);
+            var attack = Medallion(safe,"Attack",BottomRight,-110,105,153,Gold,SpriteFor(Icon.Attack));
             Attack = attack.gameObject.AddComponent<AttackButton>();
             Attack.Driver = driver;
+            if (match.Player.Id == HeroId.Gale)
+            {
+                nextArrow = Plate(attack.transform,"Next arrow",Center,0,-43,126,37,Gold,Ink);
+                arrowLabel = Kit.Label(nextArrow,"",19,0,1,Gold);
+                nextArrow.gameObject.SetActive(false);
+            }
             AbilityControl(Ability.Q,-350,96,118);
             AbilityControl(Ability.W,-315,223,118);
             AbilityControl(Ability.E,-213,319,118);
@@ -191,7 +224,7 @@ namespace Starfall.Mobile.UI
         void AbilityControl(Ability a, int x, int y, int d)
         {
             int i = (int)a;
-            var face = Medallion(safe,"Ability " + a,BottomRight,x,y,d,a == Ability.R ? Gold : Ice,(Icon)((int)Icon.Q+i));
+            var face = Medallion(safe,"Ability " + a,BottomRight,x,y,d,a == Ability.R ? Gold : Ice,SkillIcon(match.Player.Id,i));
             var r = face.rectTransform;
             var skill = r.gameObject.AddComponent<AbilityButton>();
             skill.Slot = a;
@@ -210,6 +243,12 @@ namespace Starfall.Mobile.UI
             Kit.Label(r,a.ToString(),18,-36,-31,White);
             ImageAt(r,"Ranks",Ink,5,-d*.43f,50,12,Icon.Plate);
             for (int rank=0;rank<4;rank++) ranks[i,rank]=Disk(r,-12+rank*11,-d*.43f,7,Gold);
+            if (a == Ability.E)
+            {
+                recast = Plate(r,"Recast",Center,0,3,93,36,Gold,Ink);
+                recastLabel = Kit.Label(recast,"",17,0,1,Gold,89);
+                recast.gameObject.SetActive(false);
+            }
             var add = Rect(r,"Upgrade " + a,Center,-37,40,52,52);
             Skin(add,Ink,Icon.Disc);
             Disk(add,0,0,47,Gold);
@@ -230,10 +269,109 @@ namespace Starfall.Mobile.UI
         public void SetAim(bool active, bool cancelling)
         {
             cancel.gameObject.SetActive(active);
-            if (!active) aimStick.gameObject.SetActive(false);
+            bool picking = driver.Router.WaitingForPick;
+            if (!active || picking || driver.Router.AimingOnMap) aimStick.gameObject.SetActive(false);
             cancelTint.color = cancelling ? Hex(0xcd3752) : Navy;
+            cancelLabel.text = cancelling ? "松手取消" : picking ? "点击取消" : "移入取消";
             wasAiming = active;
+            scoreboard.gameObject.SetActive(!active);
+            aimInfo.gameObject.SetActive(active);
+            if (active)
+            {
+                toast.gameObject.SetActive(false);
+                activeInstruction = AimHint(match.Player,driver.Router.Pending.Value);
+                RefreshGuide(match.Player);
+            }
+            RefreshPickerButton();
         }
+        string AimHint(MobileHero p, Ability slot)
+        {
+            if (slot == Ability.E && p.CanReturn) return "松手返回星门";
+            if (slot == Ability.E && p.Clone?.IsAlive == true) return "松手与分身换位";
+            if (p.Charging) return "按住蓄力，松手射击";
+            if (p.Id == HeroId.Gale)
+            {
+                if (slot == Ability.W) return driver.Router.WaitingForPick ? "点选射程内的敌人" : "轻点选敌，拖动锁定";
+                if (slot == Ability.R) return driver.Router.WaitingForPick ? "点选区域，拖动后松手" : "拖动调整落点，松手施放";
+                if (slot == Ability.E) return "按移动方向翻滚，停下后向后翻滚";
+            }
+            var spec = p.Skill(slot);
+            return spec.Aim switch
+            {
+                AimMode.Self => "松手对自身施放",
+                AimMode.Wall => "拖动调整墙的位置和朝向",
+                AimMode.Target => "点选或拖动锁定目标",
+                AimMode.Homing => "自动追踪附近敌人",
+                AimMode.Ground => "拖动选择落点",
+                _ => spec.Mobility ? "拖动选择位移方向" : "拖动调整方向"
+            };
+        }
+
+        void RefreshGuide(MobileHero p)
+        {
+            var slot = driver.Router.Pending.Value;
+            var mode = p.Skill(slot).Aim;
+            bool noTarget = (mode == AimMode.Target || mode == AimMode.Homing) && driver.Router.AimTarget == null;
+            bool invalid = noTarget || p.Blocked(slot,p.CastLimit(slot,driver.Router.Destination()));
+            string hint = driver.Router.Cancelling ? "移出取消区可恢复瞄准" : noTarget ? "射程内没有有效目标" :
+                invalid ? "无法到达该位置" : p.Charging && p.Charge >= 1 ? "蓄力已满，松手射击" : activeInstruction;
+            instruction.color = invalid || driver.Router.Cancelling ? Coral : p.Charge >= 1 ? Gold : White;
+            if (previousHint != hint || previousSlot != slot)
+            {
+                previousHint = hint;
+                previousSlot = slot;
+                instruction.text = $"{SkillName(slot)}  ·  {hint}";
+            }
+            var bar = charge.transform.parent.gameObject;
+            if (bar.activeSelf != p.Charging) bar.SetActive(p.Charging);
+            if (p.Charging)
+            {
+                charge.color = p.Charge >= 1 ? Gold : heroColor;
+                SetBar(charge,p.Charge);
+            }
+        }
+
+        void RefreshTrait(MobileHero p)
+        {
+            if (previousEnergy != p.Energy)
+            {
+                previousEnergy = p.Energy;
+                bool ready = p.Energy >= p.MaxEnergy;
+                string name = Heroes[(int)p.Id].resource;
+                resource.text = ready && p.Id != HeroId.Gale ? name+"已满" : $"{name}  {p.Energy}/{p.MaxEnergy}";
+                resource.color = ready ? Gold : Ice;
+                energy.color = ready ? Gold : heroColor;
+                SetBar(energy,p.Energy/(float)p.MaxEnergy);
+            }
+            if (p.Id == HeroId.Gale)
+            {
+                int remaining = p.Marked == null ? 0 : Mathf.CeilToInt(p.MarkTime);
+                if (markSeconds != remaining)
+                {
+                    markSeconds = remaining;
+                    mark.gameObject.SetActive(remaining > 0);
+                    if (remaining > 0) markLabel.text = $"标记中  {remaining} 秒";
+                }
+                int state = (p.Energy >= p.MaxEnergy ? 1 : 0) | (p.DoubleShotTime > 0 ? 2 : 0);
+                if (arrowState != state)
+                {
+                    arrowState = state;
+                    nextArrow.gameObject.SetActive(state != 0);
+                    arrowLabel.color = state == 2 ? heroColor : Gold;
+                    arrowLabel.text = state == 1 ? "强化射击" : state == 2 ? "双箭" : "强化双箭";
+                }
+                return;
+            }
+            bool gate = p.IsAlive && p.CanReturn;
+            bool swap = p.IsAlive && p.Clone?.IsAlive == true && (p.IsRecast(Ability.E) || p.Cooldowns[Ability.E] == 0);
+            if (recast.gameObject.activeSelf != (gate || swap)) recast.gameObject.SetActive(gate || swap);
+            if (!gate && !swap) { recastTenths = -1; return; }
+            int time = Mathf.CeilToInt((gate ? p.ReturnTime : p.Clone.Remaining)*10);
+            if (time == recastTenths) return;
+            recastTenths = time;
+            recastLabel.text = (gate ? "回门 " : "换位 ") + (time*.1f).ToString("0.0");
+        }
+
         public void Toast(string text, float duration=1.25f)
         {
             message.text = text;
@@ -244,6 +382,7 @@ namespace Starfall.Mobile.UI
         {
             Fit();
             var p = match.Player;
+            RefreshPickerButton();
             toastTime -= dt;
             if (toastTime <= 0 && !match.Started) message.text = "移动或攻击开始  ·  先推塔，再拆水晶";
             bool persistent = !p.IsAlive || p.RecallTime > 0;
@@ -254,11 +393,13 @@ namespace Starfall.Mobile.UI
             SetBar(health,Mathf.Lerp(health.transform.localScale.x,p.Hp/p.MaxHp,smooth));
             SetBar(mana,Mathf.Lerp(mana.transform.localScale.x,p.Mp/p.MaxMp,smooth));
             SetBar(xp,p.Level>=12?1:(float)p.Xp/p.XpToLevel);
+            if (wasAiming) RefreshGuide(p);
+            RefreshTrait(p);
             for(int i=0;i<4;i++)
             {
                 var a = (Ability)i;
-                float time = p.Cooldowns[a];
-                shade[i].fillAmount = time > 0 ? time/MobileHero.CooldownFor(a) : p.Mp < MobileHero.CostFor(a) ? 1 : 0;
+                float time = p.IsRecast(a) ? 0 : p.Cooldowns[a];
+                shade[i].fillAmount = time > 0 ? time/p.SkillCooldown(a) : !p.CanPay(a) ? 1 : 0;
                 int value = Mathf.CeilToInt(time*10);
                 if (tenths[i] != value)
                 {
@@ -269,7 +410,7 @@ namespace Starfall.Mobile.UI
             nextRefresh -= dt;
             if (dt > 0 && nextRefresh > 0) return;
             nextRefresh = .12f;
-            if (!p.IsAlive) message.text = $"星宝将在 {Mathf.CeilToInt(p.Respawn)} 秒后复活";
+            if (!p.IsAlive) message.text = $"{HeroName}将在 {Mathf.CeilToInt(p.Respawn)} 秒后复活";
             else if (p.RecallTime > 0) message.text = $"回城中  {p.RecallTime:0.0} 秒";
             for (int i=0;i<2;i++)
             {
@@ -283,7 +424,6 @@ namespace Starfall.Mobile.UI
             mpText.text = $"{p.Mp:0} / {p.MaxMp:0}";
             clock.text = Timer(match.Time);
             gold.text = p.Gold.ToString();
-            for(int i=0;i<3;i++) stars[i].color = i < p.Energy ? Gold : Hex(0x466487);
             for(int i=0;i<4;i++)
             {
                 int rank = p.Rank((Ability)i);

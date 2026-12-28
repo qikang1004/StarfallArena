@@ -12,10 +12,22 @@ namespace Starfall.Mobile.Input
         public void OnInitializePotentialDrag(PointerEventData e) => e.useDragThreshold = false;
         public void OnPointerDown(PointerEventData e)
         {
-            if (e.button == PointerEventData.InputButton.Left) Router.Begin(Slot, e.pointerId, e.position);
+            if (e.button != PointerEventData.InputButton.Left) return;
+            var touch = SkillRaycaster.Finger(e);
+            if (touch?.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Canceled) return;
+            var start = touch?.startPosition.ReadValue() ?? e.position;
+            // A coalesced flick ending here may have begun outside every skill button.
+            if (start != e.position && !IsRaycastLocationValid(start,e.pressEventCamera)) return;
+            Router.Begin(Slot,e.pointerId,start);
+            if (start != e.position) Router.Aim(e.pointerId,e.position);
         }
         public void OnDrag(PointerEventData e) => Router.Aim(e.pointerId, e.position);
-        public void OnPointerUp(PointerEventData e) => Router.Release(e.pointerId, e.position);
+        public void OnPointerUp(PointerEventData e)
+        {
+            if (SkillRaycaster.Finger(e)?.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Canceled)
+                Router.CancelPointer(e.pointerId);
+            else Router.Release(e.pointerId,e.position);
+        }
         public bool IsRaycastLocationValid(Vector2 point, Camera camera)
         {
             var rect = (RectTransform)transform;

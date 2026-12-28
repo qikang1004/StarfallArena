@@ -17,6 +17,10 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual("Starfall/Garden",garden.shader.name);
             Assert.IsFalse(ShaderUtil.ShaderHasError(garden.shader));
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Font>("Assets/Art/StarfallSC.ttf"));
+            var heroes=Resources.Load<Texture2D>("HeroAtlas");
+            Assert.IsNotNull(heroes);
+            Assert.AreEqual(1024,heroes.width);
+            Assert.AreEqual(1024,heroes.height);
             Assert.IsFalse(PlayerSettings.allowedAutorotateToPortrait);
             Assert.That(PlayerSettings.Android.targetArchitectures.HasFlag(AndroidArchitecture.ARM64));
         }

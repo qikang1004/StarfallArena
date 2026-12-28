@@ -25,16 +25,20 @@ namespace Starfall.Mobile.UI
         void Menus()
         {
             controls = safe.gameObject.AddComponent<CanvasGroup>();
+            PickerButton();
             overlay = Full(transform,"Modal blocker");
             Skin(overlay,Hex(0x04132d,.68f),Icon.Plain,true);
             pause = Plate(overlay,"Pause menu",Center,0,0,680,428,Gold,Navy);
             Kit.Label(pause,"对局暂停",37,0,147,Gold);
             Kit.Label(pause,"摧毁任意一座敌方防御塔，再击碎红色水晶",23,0,77,White);
-            Kit.Label(pause,"左下任意位置起手移动，按住双剑普攻；移动与施法可同时操作",18,0,20,Ice);
-            Kit.Label(pause,"轻点自动瞄准，E 沿移动方向冲刺；拖远取消，W 直接护盾",18,0,-24,Ice);
-            Kit.Label(pause,"拖动技能瞄准并松手施放，升级后点 + 强化技能",20,0,-68,Ice);
-            Action(pause,"重新开始",-126,-145,driver.Restart,false);
-            Action(pause,"继续战斗",126,-145,driver.Resume);
+            Kit.Label(pause,"左手移动，右手按住双剑普攻，移动时也能施法",19,0,20,Ice);
+            Kit.Label(pause,match.Player.Id == HeroId.Gale
+                ? "按住 Q 蓄力，点 W 后选敌，E 翻滚，点 R 后拖动选区"
+                : "轻点智能施法，拖动选区或锁定",19,0,-24,Ice);
+            Kit.Label(pause,"松手施放，移入右上方 × 后松手取消",19,0,-68,Ice);
+            Action(pause,"重新开始",-216,-145,driver.Restart,false);
+            Action(pause,"换人重开",0,-145,driver.ChooseHero,false);
+            Action(pause,"继续战斗",216,-145,driver.Resume);
 
             shop = Plate(overlay,"Equipment store",Center,0,0,884,518,Gold,Navy);
             Kit.Label(shop,"装备商店",32,-299,204,Gold);
@@ -62,7 +66,8 @@ namespace Starfall.Mobile.UI
             Disk(result,0,146,56,Gold,Icon.Star);
             outcome = Kit.Label(result,"",53,0,75,Gold);
             stats = Kit.Label(result,"",22,0,-23,White);
-            Action(result,"再来一局",0,-126,driver.Restart);
+            Action(result,"更换英雄",-119,-126,driver.ChooseHero,false);
+            Action(result,"再来一局",119,-126,driver.Restart);
             Close();
         }
 

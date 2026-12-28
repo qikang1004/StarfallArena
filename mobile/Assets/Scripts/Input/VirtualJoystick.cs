@@ -38,6 +38,7 @@ namespace Starfall.Mobile.Input
         }
         public void OnPointerUp(PointerEventData e) { if (e.pointerId == owner) Clear(); }
         public void OnCancel(BaseEventData e) => Clear();
+        internal void ResetFacing() => LastDirection = Vector2.right;
         void OnDisable() => Clear();
         void RememberRest()
         {
