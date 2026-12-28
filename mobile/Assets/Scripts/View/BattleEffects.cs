@@ -12,6 +12,7 @@ namespace Starfall.Mobile.View
             public Sound cue;
             public EffectKind kind;
             public MobileHero caster;
+            public bool windHit;
             public Vector3 start, end;
             public Color color, shade;
             public float age, life, size;
@@ -86,6 +87,7 @@ namespace Starfall.Mobile.View
                 ? Palette(hero) : (passive ? Gold : Tint(attacker.Team), passive ? Amber : Shade(attacker.Team));
             effects[SpellSlots+hitSlot] = new Effect {
                 cue = cue, start = attack && !arrow || passive ? Center(attacker) : end, end = end,
+                windHit = hit.Damage>0 && victim.IsAlive && attacker is MobileHero wind && wind.Id==HeroId.Gale,
                 color = light, shade = dark,
                 life = !victim.IsAlive ? .56f : bolt || passive ? .34f : .23f, size = size };
             hitSlot = (hitSlot+1)%HitSlots;
@@ -107,6 +109,12 @@ namespace Starfall.Mobile.View
             // One bow release may be parried or land twice. Only the launch starts the pose.
             if (cue.Kind == EffectKind.WindShot || cue.Kind == EffectKind.Gust)
                 view.MotionOf(cue.Owner).Attack(At(cue.End-cue.Start,0));
+            // A second arrow can be parried. Only CombatHit confirms an impact.
+            if (cue.Kind == EffectKind.Shot)
+            {
+                Play(Sound.Bow,cue.Start);
+                return;
+            }
             var colors = Palette(cue.Owner);
             float height = cue.Kind switch
             {
@@ -122,15 +130,14 @@ namespace Starfall.Mobile.View
                 color=colors.light, shade=colors.dark, size=cue.Radius,
                 life=cue.Kind switch {
                     EffectKind.Slash => .29f, EffectKind.Bounce => .23f,
-                    EffectKind.Heal => .55f, EffectKind.Shot or EffectKind.WindShot => .18f,
+                    EffectKind.Heal => .55f, EffectKind.WindShot => .18f,
                     EffectKind.Gust or EffectKind.FullDraw or EffectKind.Roll => .26f,
                     EffectKind.Volley => .21f, EffectKind.Windstorm => .61f, _ => .38f }
             };
             spellSlot=(spellSlot+1)%SpellSlots;
             switch(cue.Kind)
             {
-                case EffectKind.WindShot:
-                case EffectKind.Shot: Play(Sound.Bow,cue.Start); break;
+                case EffectKind.WindShot: Play(Sound.Bow,cue.Start); break;
                 case EffectKind.Gust: Play(Sound.Gust,cue.Start); break;
                 case EffectKind.FullDraw: Play(Sound.FullDraw,cue.Start); break;
                 case EffectKind.Windstorm: Play(Sound.Windstorm,cue.End); break;
@@ -159,7 +166,8 @@ namespace Starfall.Mobile.View
                     continue;
                 }
                 float progress = effect.age/effect.life;
-                if (index >= SpellSlots) Impact(effect,progress);
+                if (effect.windHit) WindHit(effect,progress);
+                else if (index >= SpellSlots) Impact(effect,progress);
                 else
                 {
                     // Capture the posed bow once. Later movement must not drag a resolved shot.
@@ -187,14 +195,9 @@ namespace Starfall.Mobile.View
                 case EffectKind.Gust:
                     ShotTrail(effect,progress);
                     break;
-                case EffectKind.Shot:
-                    Sparks(effect.end+Foreground,.84f,progress,5,Sky);
-                    break;
                 case EffectKind.FullDraw:
-                    if(effect.caster.Charge<1) break;
-                    var point=view.MotionOf(effect.caster).ArrowTip+Foreground;
-                    mesh.Star(point,.95f*remaining,progress*.55f,Lemon,Gold,4);
-                    mesh.Band(point,.18f+progress,.24f+progress,Fade(Gold,remaining),Fade(Sky,remaining));
+                    if(effect.caster.Charging && effect.caster.Charge>=1)
+                        FullDraw(view.MotionOf(effect.caster).ArrowTip+Foreground,progress);
                     break;
                 case EffectKind.Roll:
                     WindTrail(effect.start,effect.end,remaining);

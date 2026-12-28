@@ -9,6 +9,7 @@ namespace Starfall.Mobile.View
         internal static readonly Vector3 ScreenUp = new Vector3(0,.574f,.819f);
         internal static readonly Vector3 Front = new Vector3(0,.819f,-.574f);
         readonly List<Vector3> points = new List<Vector3>(8192);
+        readonly List<Vector3> uv = new List<Vector3>(8192);
         readonly List<Color32> colors = new List<Color32>(8192);
         readonly List<int> triangles = new List<int>(24576);
         readonly Mesh mesh;
@@ -46,18 +47,57 @@ namespace Starfall.Mobile.View
             renderer.enabled = points.Count > 0;
             if (!renderer.enabled) return;
             mesh.SetVertices(points);
+            mesh.SetUVs(0,uv);
             mesh.SetColors(colors);
             mesh.SetTriangles(triangles,0);
             points.Clear();
+            uv.Clear();
             colors.Clear();
             triangles.Clear();
         }
 
-        int Point(Vector3 position, Color color)
+        int Point(Vector3 position, Color color, Vector3 texcoord = default)
         {
             points.Add(position);
+            uv.Add(texcoord);
             colors.Add(color);
             return points.Count-1;
+        }
+
+        // UV.z is zero for existing solid primitives and one for the four Gale atlas cells.
+        public enum Brush { Feather, Stream, Glow, Flare }
+
+        public void Stamp(Brush brush, Vector3 center, Vector3 along, Vector3 across, Color tint)
+        {
+            if (tint.a <= 0 || along.sqrMagnitude < .000001f || across.sqrMagnitude < .000001f) return;
+            const float pad = 2f / 512;
+            float u = ((int)brush & 1) * .5f, v = ((int)brush >> 1) * .5f;
+            int a = Point(center-along-across,tint,new Vector3(u+pad,v+pad,1));
+            Point(center-along+across,tint,new Vector3(u+pad,v+.5f-pad,1));
+            Point(center+along-across,tint,new Vector3(u+.5f-pad,v+pad,1));
+            Point(center+along+across,tint,new Vector3(u+.5f-pad,v+.5f-pad,1));
+            Triangle(a,a+1,a+2);
+            Triangle(a+2,a+1,a+3);
+        }
+
+        // One continuous tapered, textured curve. Each edge is shared by adjacent segments.
+        public void Stream(Vector3 from,Vector3 bend,Vector3 to,float width,Color tint)
+        {
+            if (tint.a<=0 || width<=.001f || (to-from).sqrMagnitude<.00001f) return;
+            const int steps=12;
+            for(int i=0;i<=steps;i++)
+            {
+                float t=i/(float)steps;
+                Vector3 a=Vector3.Lerp(from,bend,t), b=Vector3.Lerp(bend,to,t);
+                Vector3 p=Vector3.Lerp(a,b,t);
+                var edge=Vector3.Cross(Front,b-a).normalized*(width*.5f);
+                float u=.504f+.492f*t;
+                int index=Point(p-edge,tint,new Vector3(u,.004f,1));
+                Point(p+edge,tint,new Vector3(u,.496f,1));
+                if(i==0) continue;
+                Triangle(index-2,index-1,index);
+                Triangle(index,index-1,index+1);
+            }
         }
 
         void Triangle(int first, int second, int third)

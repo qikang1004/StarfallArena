@@ -1255,6 +1255,39 @@ namespace Starfall.Mobile.Tests
             yield return null;
         }
 
+        [UnityTest] public IEnumerator GaleFeatherLayersFollowChargeAndClearOnCancel()
+        {
+            yield return PickHero(HeroId.Gale);
+            game.enabled=false;
+            var batch=GameObject.Find("Combat effects");
+            var material=batch.GetComponent<MeshRenderer>().sharedMaterial;
+            var mesh=batch.GetComponent<MeshFilter>().sharedMesh;
+            Assert.IsTrue(material.HasProperty("_WindAtlas"));
+            Assert.AreEqual("GaleWind",material.GetTexture("_WindAtlas").name);
+            var uv=new List<Vector3>();
+            int WindVertices()
+            {
+                mesh.GetUVs(0,uv);
+                Assert.AreEqual(mesh.vertexCount,uv.Count);
+                return uv.Count(v=>v.z>.5f);
+            }
+            var p=game.Simulation.Player;
+            float mana=p.Mp;
+            var start=Touch("Ability Q",79).position;
+            game.Router.Begin(Ability.Q,79,start);
+            for(int i=0;i<15;i++) game.Advance(.1f);
+            Assert.AreEqual(1,p.Charge);
+            int drawn=WindVertices();
+            Assert.Greater(drawn,0);
+            game.Router.Cancel();
+            game.Advance(1f/30);
+            Assert.IsFalse(p.Charging);
+            Assert.AreEqual(mana,p.Mp);
+            Assert.AreEqual(0,p.Cooldowns[Ability.Q]);
+            Assert.AreEqual(0,WindVertices(),"Cancelled feathers and full-draw flare must clear together");
+            Assert.IsFalse(game.Simulation.Effects.Any(e=>e.Kind==EffectKind.Arrow));
+        }
+
         [UnityTest] public IEnumerator GaleDrawsReleasesRollsAndRespawns()
         {
             yield return PickHero(HeroId.Gale);
@@ -1402,6 +1435,66 @@ namespace Starfall.Mobile.Tests
             Assert.Less(boss.Hp,afterFirst);
         }
 
+        [UnityTest] public IEnumerator GaleOverlappingVolleysFreezeAndClearOnRestart()
+        {
+            game.RestartWith(HeroId.Gale,HeroId.Gale);
+            yield return Reloaded(HeroId.Gale);
+            game.enabled=false;
+            var match=game.Simulation;
+            var center=(match.Player.Position+match.Bot.Position)*.5f;
+            game.Cast(Ability.R,center);
+            Assert.IsTrue(match.Bot.Cast(Ability.R,center+new Vec2(1,0)));
+            game.Advance(.22f);
+            Assert.AreEqual(2,match.Effects.Count(e=>e.Kind==EffectKind.Volley));
+            var batch=GameObject.Find("Combat effects");
+            var mesh=batch.GetComponent<MeshFilter>().sharedMesh;
+            var vertices=mesh.vertices;
+            var colors=mesh.colors32;
+            Assert.IsTrue(colors.Any(c=>c.r>230 && c.g<110));
+            Assert.IsTrue(colors.Any(c=>c.g>200 && c.r<100));
+            if(System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1")
+            {
+                var cam=game.FollowCamera;
+                var rt=RenderTexture.GetTemporary(1560,720,24);
+                var mask=cam.cullingMask;
+                var layer=batch.layer;
+                float ratio=cam.aspect;
+                try
+                {
+                    cam.targetTexture=rt;
+                    cam.aspect=1560f/720;
+                    Save(cam,rt,"gale/overlap");
+                    batch.layer=30;
+                    cam.cullingMask=1<<30;
+                    Save(cam,rt,"gale/overlap-fx");
+                }
+                finally
+                {
+                    cam.cullingMask=mask;
+                    batch.layer=layer;
+                    cam.targetTexture=null;
+                    cam.aspect=ratio;
+                    RenderTexture.ReleaseTemporary(rt);
+                }
+            }
+            game.Pause();
+            game.Advance(.5f);
+            CollectionAssert.AreEqual(vertices,mesh.vertices);
+            game.Resume();
+            int peak=vertices.Length;
+            for(int i=0;i<38;i++)
+            {
+                game.Advance(.05f);
+                peak=Mathf.Max(peak,mesh.vertexCount);
+            }
+            Assert.That(peak,Is.InRange(1,8192));
+            Debug.Log("Gale overlapping effect vertices: "+peak);
+            game.Restart();
+            yield return Reloaded(HeroId.Gale);
+            Assert.IsFalse(game.Simulation.Effects.Any());
+            Assert.AreEqual(0,GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh.vertexCount);
+        }
+
         [UnityTest] public IEnumerator GaleCombatKeepsOneMeshThroughTheFinalStorm()
         {
             yield return PickHero(HeroId.Gale);
@@ -1525,6 +1618,12 @@ namespace Starfall.Mobile.Tests
                     Assert.IsTrue(game.Router.WaitingForPick);
                     Save(cam,rt,path+"area");
                     game.Router.Cancel();
+                    game.Advance(.05f);
+                    Save(cam,rt,path+"cancel");
+                    game.Cast(Ability.R,bot.Position);
+                    game.Advance(.21f);
+                    Assert.IsTrue(game.Simulation.Effects.Any(f=>f.Kind==EffectKind.Volley));
+                    Save(cam,rt,path+"rain");
                 }
                 finally
                 {

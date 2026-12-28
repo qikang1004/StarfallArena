@@ -1,10 +1,18 @@
-# 星辉峡谷 Android 0.5.1 逐风 Gale 交接
+# 星辉峡谷 Android 0.5.2 逐风 Gale 特效交接
 
 ## 当前总目标与验收标准
 
-在原有六位英雄及 30 Hz 规则下交付可实战的逐风。独立 3D 精灵射手、九种动作、风势和四个技能、触摸指示与伤害保持一致，其他英雄整局回归通过。工作区为 `D:/ideaWorkspace/game2`。原任务来自会话 `01a2baa6-ecad-7ae3-af2b-aab1eaf9ea76`，续接 `01a2bb24-57f8-7ba0-9228-c5518bdb7baa`。0.5.1 已交付，下方保留 0.5.0 的历史记录。
+在原有六位英雄及 30 Hz 规则下交付逐风的移动端技能特效样板。逐风的四个技能、普攻、命中和取消表现需要有清晰主形、真实事件时序、可复用资源和 Android 回归证据，其他英雄整局规则保持一致。工作区为 `D:/ideaWorkspace/game2`。原任务来自会话 `01a2baa6-ecad-7ae3-af2b-aab1eaf9ea76`，续接 `01a2bb24-57f8-7ba0-9228-c5518bdb7baa`。0.5.2 特效样板已交付，下方保留 0.5.1 和 0.5.0 的历史记录。
 
 ## 已完成改动清单
+
+### 0.5.2 逐风特效样板
+
+- `View/SpellMesh.cs` 增加可复用 UV 通道、四格笔刷图集采样和连续三点流线。现有纯几何效果继续使用原路径，逐风只在特效需要时采样纹理。
+- `View/BattleEffects.Gale.cs` 将蓄力、箭体、风标、翻滚、箭雨、命中和终场风暴拆成独立层。每层读取真实模拟状态或 `CombatHit`，取消不会留下蓄力效果，招架不会伪造命中。
+- `Art/Strokes.shader`、`Art/Strokes.mat` 和 `Art/GaleWind.png` 使用移动端友好的预乘透明和 512×512 线性 RGB 掩码。`Tools/bake_gale_wind.py` 是图集的可编辑来源，不依赖外部素材或新增包。
+- `Assets/Editor/BuildMobilePrototype.cs`、`ProjectSettings/ProjectSettings.asset` 更新为 0.5.2 / 8。`mobile/README.md`、`mobile/docs/BALANCE.md` 和 `mobile/docs/GAME_DESIGN.md` 已记录资源、事件映射、验证和剩余风险。
+
 
 相对路径以仓库根目录为准。下列 Core、Input、UI、View 目录均在 `mobile/Assets/Scripts/` 下。保留原工作区未提交文件及 Unity 的 .meta，未引入依赖，未修改网页游戏逻辑，未创建 Git 提交。
 
@@ -28,6 +36,13 @@
 
 ## 已运行验证与真实结果
 
+### 0.5.2 最终验证，2026 年 12 月 28 日
+
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test` 退出码 0。CoreHarness、EditMode 3/3、PlayMode 43/43、Android 签名和 ARM64 检查通过。`dotnet build` 零警告，分析器、空白检查和资源 GUID 检查通过。
+- 逐风 100 帧均有变化，平均相邻帧差 5.997，未出现洋红色材质错误。手机和平板状态 12/12，重叠场景 2/2。蓄力、箭体、风标、翻滚、箭雨、命中和终场风暴均读取真实状态或命中事件，取消与招架没有伪造残留。
+- `output/mobile/StarfallArena.apk` 为 24,485,791 字节，SHA-256 `B58C3C4921F3519A3CB8DE1F3A16CFB60DB7149F6E2ADA9CB4787795DCAF6391`。包名 `com.starfallarena.mobile`，版本码 8，ARM64，最低 API 23，目标 35。Android Debug v1/v2、对齐、包名和 ABI 通过，保留两项 META-INF 元数据签名警告。
+- API 36 模拟器 2340×1080 完成逐风选角、W 点选与取消、E 翻滚、双箭、Q 满蓄、R 拖放、落箭、暂停和重开。实体手机和平板的帧时间、GC、触控延迟和连续重开内存趋势仍待测。
+
 ### 0.5.1 最终验证，2026 年 12 月 28 日
 
 - 动作修复前的 `output/gale/shot-before.xml` 为 4/6，两项失败为 `The second impact must not restart the draw` 和 `A parried shot still leaves the bow`。修复后设置 `STARFALL_RECORD=1`，执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test` 退出码 0。CoreHarness、EditMode 3/3 和 PlayMode 41/41 通过。12 场固定输入的破塔时间、比分和结算时间与改动前一致，36 场 AI 和 240 次死亡复活通过。C# Release 构建零警告，分析器和 Git 空白检查通过。
@@ -46,7 +61,7 @@
 
 ## 未完成事项与下一步第一条指令
 
-0.5.1 的开发、文档、自动回归与 Android 模拟器验收已完成。没有等待修复的已知失败用例。下列实体设备和真人平衡验证待具备条件时进行。
+0.5.2 的特效开发、文档、自动回归与 Android 模拟器验收已完成。没有等待修复的已知失败用例。下列实体设备和真人平衡验证待具备条件时进行。
 
 1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
 2. 用实体手机及 4∶3 平板补测双指走位、快甩、按住点选无效目标、逐风蓄力中断、星宝二次回门、夜刃换位、失焦及反复重开。实测冷启动、延迟、团战帧时间、GC 和内存趋势。模拟器截图与模拟层对象清理不能证明真机 60 FPS 或长期无泄漏。
@@ -55,7 +70,7 @@
 ## 关键约束与已排雷结论
 
 - 项目模拟器在仓库的 `output/avd`。启动前在根目录设置进程变量 `$env:ANDROID_AVD_HOME=(Resolve-Path output/avd).Path`，否则会报 `Unknown AVD name [starfall_combat]`。先检查是否已运行。使用 `adb -s emulator-5556 shell getprop ro.boot.qemu.avd_name` 核对名称，等待包服务可用。保留应用数据。
-- 0.5.1 的逐风轻点 W、R 后等第二次触摸，右上角按钮显示“点击取消”。旧版按住拖动时使用的红色取消区截图不能用来判断点选是否成功。两根手指的联动用 Unity PlayMode 验证。
+- 0.5.2 的逐风轻点 W、R 后等第二次触摸，右上角按钮显示“点击取消”。特效取消与招架只保留真实事件对应的短尾，不用动画回调判定伤害。两根手指的联动用 Unity PlayMode 验证。
 
 - Unity 路径 `D:/Program Files/cowork/2022.3.62f3c1/Editor/Unity.exe`，ADB 位于 `D:/data/android/sdk/platform-tools/`。同一工程串行运行 Unity 测试和打包。编辑器退出可能重启 ADB 服务，待设备重新上线再验证安装包。
 - 仅使用已核对名称及包服务的测试实例 `starfall_combat`，不要操作其他实例。ARM64 转译与软件渲染可能使冷启动和帧显示明显变慢。安装成功或进程前台都不足以证明施法成功，应比对实际画面。

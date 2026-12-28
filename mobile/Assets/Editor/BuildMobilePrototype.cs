@@ -72,6 +72,8 @@ namespace Starfall.Mobile.Editor
             if (!material)
             {
                 material = new Material(Require<Shader>(Art + name + ".shader"));
+                if (name == "Strokes")
+                    material.SetTexture("_WindAtlas", Require<Texture2D>(Art + "GaleWind.png"));
                 AssetDatabase.CreateAsset(material, path);
             }
             return material;
@@ -93,7 +95,7 @@ namespace Starfall.Mobile.Editor
             GraphicsSettings.defaultRenderPipeline = pipeline;
             PlayerSettings.companyName = "Starfall Studio";
             PlayerSettings.productName = "星辉峡谷";
-            PlayerSettings.bundleVersion = "0.5.1";
+            PlayerSettings.bundleVersion = "0.5.2";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
@@ -105,7 +107,7 @@ namespace Starfall.Mobile.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel23;
             PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)35;
-            PlayerSettings.Android.bundleVersionCode = 7;
+            PlayerSettings.Android.bundleVersionCode = 8;
             PlayerSettings.Android.buildApkPerCpuArchitecture = false;
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;

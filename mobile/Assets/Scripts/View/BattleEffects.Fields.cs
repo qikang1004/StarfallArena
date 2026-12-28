@@ -159,24 +159,6 @@ namespace Starfall.Mobile.View
             mesh.Band(center,Mathf.Max(0,ripple-.12f),ripple,Fade(light,0),Fade(Lemon,.72f),true);
         }
 
-        void Volley(SkillEffect e,Color light,Color dark)
-        {
-            var area=At(e.End,.11f);
-            var focus=At(e.Focus,.16f);
-            GroundRing(area,e.Radius,light,dark,e.Owner.Team);
-            const float r=MobileHero.VolleyRadius;
-            mesh.Band(focus,r-.08f,r,light,Lemon,true);
-            float left=Mathf.Clamp01((e.Next-e.Age)/(e.Count==0 ? MobileHero.FirstVolley : MobileHero.VolleyInterval));
-            var fall=new Vector3(1,4,1.65f);
-            for(int i=0;i<7;i++)
-            {
-                var place=focus+Direction(Vector3.forward,i*Tau/6)*(i==6 ? 0 : r*.72f);
-                var tip=place+fall*left;
-                Comet(tip+fall*.46f,tip,.23f,light,dark);
-                WindArrow(tip,-fall,.83f,e.Count==MobileHero.VolleyCount-1 ? Gold : Sky);
-            }
-        }
-
         void Lock(SkillEffect e,Color light,Color dark)
         {
             float progress=Mathf.Clamp01(e.Age/e.Duration);
@@ -272,6 +254,11 @@ namespace Starfall.Mobile.View
                 }
                 mesh.Arc(portal,1.12f,1.25f,0,Tau*hero.ReturnTime/hero.Strength(Ability.E),Gold,Lemon);
             }
+            if(hero.Id==HeroId.Gale)
+            {
+                GaleState(hero,light,dark,t);
+                return;
+            }
             if(hero.Energy==hero.MaxEnergy && hero.Id!=HeroId.Dusk)
             {
                 for(int i=0;i<3;i++)
@@ -290,10 +277,6 @@ namespace Starfall.Mobile.View
                     mesh.Streak(center+blade+ScreenUp*.83f,center-blade-ScreenUp*.64f,.21f,Lemon,.22f);
                 }
             }
-            if(hero.Charging) DrawBow(hero,light,t);
-            if(hero.Rolling) WindTrail(At(hero.RollOrigin,.35f),At(hero.Position,.35f),1);
-            if(hero.DoubleShotTime>0)
-                for(int s=-1;s<=1;s+=2) mesh.Star(center+Vector3.right*(s*1.04f),.27f,1.57f,Lemon,light,2);
             var marked=hero.Marked;
             if(marked==null || !marked.IsAlive) return;
             var tag=At(marked.Position,.12f);
@@ -305,11 +288,6 @@ namespace Starfall.Mobile.View
             {
                 var direction=Direction(Vector3.forward,i*Tau/4+t*.98f);
                 mesh.Streak(tag+direction*(radius+.6f),tag+direction*radius,.27f,color);
-            }
-            if(hero.Id==HeroId.Gale)
-            {
-                WindMark(marked,light,t);
-                return;
             }
             int count=hero.Id==HeroId.Dusk ? hero.Energy : 1;
             var top=Center(marked)+Foreground*1.4f+ScreenUp*(marked is MobileHero ? 1.04f : .51f);
