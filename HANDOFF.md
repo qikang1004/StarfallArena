@@ -2,11 +2,17 @@
 
 ## 当前总目标与验收标准
 
-在 `D:/ideaWorkspace/game2` 沿用 `gpt-image/Vibrant Fantasy MOBA Battlefield.png` 的画风，让英雄和小兵在木桥、石路和河面上更清晰，保留地图、30 Hz 模拟、关节及输入规则。验收涵盖六名英雄、焰角、两队小兵、实战双画幅前后录制、绘制统计和 Android ARM64 调试包。本轮结果见各节首条「角色和河面」，下方保留地图及此前版本记录。
+在 `D:/ideaWorkspace/game2` 沿用 `gpt-image/Vibrant Fantasy MOBA Battlefield.png` 的画风，让英雄和小兵在木桥、石路和河面上更清晰，保留地图、30 Hz 模拟、关节及输入规则。验收涵盖六名英雄、焰角、两队小兵、实战双画幅前后录制、绘制统计和 Android ARM64 调试包。本轮结果见各节首条「角色、野怪与四格贴花」，下方保留地图及此前版本记录。
 
 ## 已完成改动清单
 
-### 0.5.4 角色和河面
+### 0.5.4 角色、野怪与四格贴花
+
+- `mobile/Assets/Art/Starfall_Unit.shader` 区分哑光和亮刃，保留双通道与闪白。`Starfall.shader` 仅微调河心和边缘亮度。新增 `mobile/Assets/Art/UnitFootRings.shader`、`mobile/Assets/Resources/UnitFootRings.mat` 及对应 .meta，更新 `mobile/Assets/Art/RefSupplement/UnitFootRings_1024x1024.png.meta` 的 Android ETC2 RGBA8、透明和边界设置，保留原图和 GUID。
+- `mobile/Assets/Scripts/View/ArenaArt.cs` 的 CreateModel、FootDecal、Card、Wand、Minion 和 Mushroom 接入野怪材质、共享四格网格、武器、小旗及蘑菇造型。`ArenaArt.Heroes.cs` 与 `ArenaArt.Gale.cs` 校准其余五位角色用色。`BattleView.cs` 的 Rings、Highlight 与 EmpoweredRing 读取现有目标和强化状态。重烘 `mobile/Assets/Resources/HeroAtlas.png`。
+- `mobile/Assets/Tests/EditMode/MatchRules.cs` 校验五个运行时素材，`mobile/Assets/Tests/PlayMode/TouchMatch.Garden.cs` 增加四格像素与小兵野怪双通道验证，`TouchMatch.cs` 校验金环及网格复用。`mobile/README.md` 更新来源与交付数据。
+
+### 0.5.4 角色和河面（此前基线）
 
 - `mobile/Assets/Art/Starfall_Unit.shader` 的 Outline 和 Unit 分别使用 SRPDefaultUnlit 与 UniversalForward。新增 `Starfall_Unit.mat`、`Starfall_Unit_Red.mat`，保留三项资产及 RefSupplement 下 HeroesMain、HeroesAndMinions、UnitFootRings 三张原图的 .meta。原图未打入 APK。`Starfall.shader` 仅调整水面颜色、焦散与泡沫。
 - `mobile/Assets/Scripts/View/ArenaArt.cs` 的 Batch、FootRing、PlaceContactShadow、CreateHero、Minion 生成描边权重、红蓝配色及缓存几何。`BattleView.cs` 的 Rings 移动渐变环，金色锁定圈独立。`mobile/Assets/Scripts/Input/MatchDriver.cs` 仅增加材质引用。`mobile/Assets/Editor/BuildMobilePrototype.cs` 和 `mobile/Assets/Scenes/Main.unity` 持久化引用。
@@ -64,7 +70,13 @@
 
 ## 已运行验证与真实结果
 
-### 0.5.4 角色和河面，2026 年 12 月 30 日
+### 0.5.4 角色、野怪与四格贴花，2026 年 12 月 30 日
+
+- `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release`、Release 构建、format analyzers、git diff --check 通过，119 个 GUID 唯一。设置 `STARFALL_RECORD=1` 后运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，EditMode 7/7、PlayMode 49/49。录制后运行 `python mobile/Tools/bake_hero_atlas.py`，与入包图集摘要一致。
+- 对照开工时 `ecb1e2e`，1.40 秒中桥 R 瞄准画面的编辑器绘制次数长屏 96 → 108，平板 94 → 106。432 张连续帧、双画幅及模拟器 9 张截图未检出错误洋红。对照图和统计见 `output/unit-look/`。
+- `output/mobile/StarfallArena.apk` 为 29,604,248 字节，增加 715,859 字节，SHA-256 `F0C891C852F0A9FE4E44121A344A7934DAA2BA0F77E29681511DE7C22FAFF529`。Android Debug v1/v2、对齐、包名及 ARM64 通过。构建零错误，沿用 SDK XML 与无图形环境探针两条警告。API 36 项目模拟器安装摘要一致，选角、夜刃 Q、暂停及重开通过，暂停两帧相同。
+
+### 0.5.4 角色和河面，2026 年 12 月 30 日（此前基线）
 
 - `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 通过，六名英雄各自放置失败、主动推进获胜。Release 构建、format analyzers、git diff --check 通过。地表、导入配置、Starfall.mat 与模拟代码未改动，117 个资源 GUID 唯一。
 - 设置 `STARFALL_RECORD=1` 后执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，EditMode 7/7、PlayMode 47/47。332 张连续帧未检出错误洋红。重录后运行 `python mobile/Tools/bake_hero_atlas.py`，最终录帧再次烘焙与入包图集 SHA-256 一致。
@@ -122,7 +134,7 @@
 
 ## 未完成事项与下一步第一条指令
 
-角色和河面改动、双比例录制和打包已完成。后续如有授权实体设备，先核对 `output/unit-review/device.log` 与 `adb devices -l`，优先测量描边和小兵阴影增加的绘制开销。
+角色、野怪、四格贴花和河面已完成，双画幅与 Android 模拟器验收通过。后续有实体测试机时先核对 `output/unit-look/device.log` 与 `adb devices -l`，优先测量野怪描边和接触影增加的绘制开销。
 
 1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
 2. 用实体手机及 4∶3 平板补测双指走位、快甩、按住点选无效目标、逐风蓄力中断、星宝二次回门、夜刃换位、失焦及反复重开。实测冷启动、延迟、团战帧时间、GC 和内存趋势。模拟器截图与模拟层对象清理不能证明真机 60 FPS 或长期无泄漏。
@@ -132,7 +144,7 @@
 
 - 角色和河面沿用 0.5.4 / 10。两个无 LightMode 标签的通道会导致只画深色外壳。修复前像素测试报 `Blue Hero missing lit surface`。编辑器返回的标签名会转大写，测试按大小写无关匹配。统计时关闭相机自动渲染，每帧只发一次绘制请求，否则读数会翻倍。旧版独立工程在 Git 忽略的 `output/unit-review/baseline/`，完整对照图在 `output/unit-review/final/`。不要提交输出、临时文件或 APK。
 
-- 中桥及两岸沿用 0.5.4 / 10。仅两张水面纹理和两张透明图集从 RefSupplement 进入运行时。ContactShadowAO、PropTrimAtlas 和 04 只用于烘焙。不要恢复旧的零引用断言。插片深度按 55° 正交视角处理，调整镜头后需重新检验三路、祭坛和技能圈。
+- 中桥及两岸沿用 0.5.4 / 10。场景使用两张水面纹理和两张透明图集，单位另外引用 UnitFootRings。HeroesMain 和 HeroesAndMinions 仅作参考。ContactShadowAO、PropTrimAtlas 和 04 只用于烘焙。不要恢复旧的零引用断言。插片深度按 55° 正交视角处理，调整镜头后需重新检验三路、祭坛和技能圈。
 
 - 0.5.4 的原画用途与采样区域见 `mobile/README.md` 和烘焙脚本。源图的中路塔心、桥与对局坐标不重合。树冠外框交叠，必须沿透明间隙切分。合成时地表 Alpha 是流水强度，阴影和水纹只能改 RGB。上版独立环境资源包属于 0.5.3，本轮交付是游戏 APK。
 

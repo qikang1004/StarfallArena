@@ -110,7 +110,7 @@ namespace Starfall.Mobile.Tests
             finally { Object.DestroyImmediate(image); }
         }
 
-        [Test] public void GardenOnlyLoadsTheFourRuntimeSupplements()
+        [Test] public void BattleLoadsOnlyTheFiveRuntimeSupplements()
         {
             const string folder = "Assets/Art/RefSupplement/";
             var garden = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall.mat");
@@ -119,16 +119,22 @@ namespace Starfall.Mobile.Tests
             Assert.IsNotNull(foliage);
             Assert.IsNotNull(river);
             Assert.AreNotSame(foliage,river);
-            var paths = new[] { "Assets/Scenes/Main.unity", AssetDatabase.GetAssetPath(foliage),
+            var feet = Resources.Load<Material>("UnitFootRings");
+            Assert.IsNotNull(feet);
+            Assert.AreEqual("Starfall/UnitFootRings",feet.shader.name);
+            Assert.IsFalse(ShaderUtil.ShaderHasError(feet.shader));
+            Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent-10,feet.renderQueue);
+            var paths = new[] { "Assets/Scenes/Main.unity", AssetDatabase.GetAssetPath(feet), AssetDatabase.GetAssetPath(foliage),
                 AssetDatabase.GetAssetPath(river) };
             var expected = new[] { "WaterAlbedo_1024x1024", "WaterCausticsMask_1024x1024",
-                "FoliageAtlas_2048x2048", "RiverPropsAtlas_2048x2048" };
+                "FoliageAtlas_2048x2048", "RiverPropsAtlas_2048x2048", "UnitFootRings_1024x1024" };
             CollectionAssert.AreEquivalent(expected.Select(n => folder+n+".png"),
                 AssetDatabase.GetDependencies(paths).Where(p => p.StartsWith(folder)));
             Assert.AreEqual(expected[0],garden.GetTexture("_WaterAlbedo").name);
             Assert.AreEqual(expected[1],garden.GetTexture("_WaterCaustics").name);
             Assert.AreEqual(expected[2],foliage.mainTexture.name);
             Assert.AreEqual(expected[3],river.mainTexture.name);
+            Assert.AreEqual(expected[4],feet.mainTexture.name);
             foreach (var mat in new[] { foliage, river })
             {
                 Assert.AreEqual("Starfall/GardenCutout",mat.shader.name);

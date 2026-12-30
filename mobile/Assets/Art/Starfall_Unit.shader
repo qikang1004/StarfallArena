@@ -93,16 +93,17 @@ Shader "Starfall/Unit"
                 half3 view = normalize(i.view);
                 half3 lightDir = normalize(half3(-.43h,.82h,-.38h));
                 half light = dot(n,lightDir);
-                half3 shade = lerp(half3(.34h,.43h,.66h),half3(.85h,.88h,.98h),smoothstep(-.32h,.13h,light));
-                shade = lerp(shade,half3(1.10h,1.03h,.91h),smoothstep(.22h,.69h,light));
+                half3 shade = lerp(half3(.31h,.45h,.69h),half3(.81h,.88h,.98h),smoothstep(-.32h,.13h,light));
+                shade = lerp(shade,half3(1.12h,1.045h,.92h),smoothstep(.22h,.69h,light));
 
-                // Faceted blades and gold trim catch more light than the large cloth and skin surfaces.
-                half gold = saturate((min(i.color.r,i.color.g) - i.color.b) * 2.4h);
-                half polish = max(gold,1 - i.color.a);
+                // An unoutlined face can also be dark cloth or an eye. Keep those highlights soft.
+                half gold = saturate((min(i.color.r,i.color.g) - i.color.b - .10h) * 3.2h);
+                half brightEdge = smoothstep(.46h,.91h,max(i.color.r,i.color.g)) * (1 - i.color.a);
+                half polish = max(gold,brightEdge);
                 half spec = pow(saturate(dot(n,normalize(lightDir + view))),_Gloss);
                 half rim = 1 - saturate(dot(n,view));
                 half3 color = i.color.rgb * shade;
-                color += _SpecularColor.rgb * (spec * _SpecularStrength * lerp(.26h,1.0h,polish));
+                color += _SpecularColor.rgb * (spec * _SpecularStrength * lerp(.17h,1.0h,polish));
                 color += lerp(_RimColor.rgb,_RimWarmColor.rgb,_TeamWarm) * (rim * rim * _RimStrength);
                 return half4(lerp(color,1,_Flash),1);
             }

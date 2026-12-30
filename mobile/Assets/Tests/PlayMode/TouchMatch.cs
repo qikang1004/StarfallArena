@@ -988,9 +988,12 @@ namespace Starfall.Mobile.Tests
             var q=Touch("Ability Q",1).position;
             game.Router.Begin(Ability.Q,1,q);
             game.Advance(.001f);
-            var focus=GameObject.Find("Target ring").GetComponent<LineRenderer>();
+            var focus=GameObject.Find("Target ring").GetComponent<MeshRenderer>();
             Assert.IsTrue(focus.enabled);
-            Assert.AreEqual(blocker.Position.Y,focus.GetPosition(0).z,.01f,"The front minion intercepts the bolt");
+            Assert.AreEqual(blocker.Position.Y,focus.transform.position.z,.01f,"The front minion intercepts the bolt");
+            Assert.AreEqual(blocker.Position.X,focus.transform.position.x,.01f);
+            Assert.AreEqual(.75f,focus.transform.localScale.x,.001f,"Keep the original minion selection radius");
+            Assert.AreSame(Resources.Load<Material>("UnitFootRings"),focus.sharedMaterial);
             game.Router.Cancel();
             var e=Touch("Ability E",2).position;
             game.Router.Begin(Ability.E,2,e);
@@ -1385,7 +1388,7 @@ namespace Starfall.Mobile.Tests
                     var surface = hero.Team == Team.Red ? game.EnemyUnits : game.Units;
                     foreach(var part in parts)
                     {
-                        var expected = part.transform == first.Root ? game.Garden : surface;
+                        var expected = part.transform == first.Root ? Resources.Load<Material>("UnitFootRings") : surface;
                         Assert.AreSame(expected,part.GetComponent<MeshRenderer>().sharedMaterial,name);
                         Assert.AreEqual(IndexFormat.UInt16,part.sharedMesh.indexFormat,name);
                     }
@@ -1500,6 +1503,10 @@ namespace Starfall.Mobile.Tests
             for(int i=0;i<90 && hero.Energy<hero.MaxEnergy;i++) game.Advance(.05f);
             Assert.AreEqual(hero.MaxEnergy,hero.Energy);
             Assert.AreEqual("强化射击",GameObject.Find("Next arrow").GetComponentInChildren<Text>().text);
+            var boost = GameObject.Find("Blue foot glow").transform.Find("Empowered shot");
+            Assert.IsTrue(boost.gameObject.activeInHierarchy);
+            Assert.AreSame(GameObject.Find("Target ring").GetComponent<MeshFilter>().sharedMesh,
+                boost.GetComponent<MeshFilter>().sharedMesh);
             m.StopAttack();
             game.Cast(Ability.E,boss.Position);
             game.Advance(.34f);
@@ -1508,6 +1515,7 @@ namespace Starfall.Mobile.Tests
             game.Advance(.05f);
             Assert.AreEqual(0,hero.Energy);
             Assert.IsNull(GameObject.Find("Next arrow"));
+            Assert.IsFalse(boost.gameObject.activeInHierarchy);
             Assert.IsTrue(m.Effects.Any(e=>e.Owner==hero && e.Kind==EffectKind.Shot));
             var arrow=GameObject.Find("Blue Hero").transform.Find("Body/Recurve bow/Nocked arrow");
             Assert.IsTrue(arrow.gameObject.activeSelf);

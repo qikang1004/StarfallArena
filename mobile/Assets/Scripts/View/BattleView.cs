@@ -28,13 +28,14 @@ namespace Starfall.Mobile.View
         readonly List<Unit> stale = new List<Unit>(48);
         readonly Dictionary<(UnitKind,Team),Stack<Actor>> reserves = new Dictionary<(UnitKind,Team),Stack<Actor>>();
         readonly MaterialPropertyBlock flash = new MaterialPropertyBlock();
-        readonly Transform hero, opponent;
-        readonly LineRenderer focus, range, path, end, dashArrow, outline;
+        readonly Transform hero, opponent, playerBoost, rivalBoost;
+        readonly MeshRenderer focus;
+        readonly LineRenderer range, path, end, dashArrow, outline;
         readonly DamageNumbers numbers;
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         int frame;
         Vector3 center;
-        // One active landscape. The floor and all contact shadows sample the same water phase.
+        // The floor and projected scenery shadows share one water phase.
         static readonly int RiverClock = Shader.PropertyToID("_StarfallRiverTime");
         float riverTime;
 
@@ -46,9 +47,11 @@ namespace Starfall.Mobile.View
             art = new ArenaArt(owner.Garden, owner.Units, owner.EnemyUnits);
             art.CreateMap(world);
             numbers = new DamageNumbers(owner.Hud);
-            hero = art.FootRing(Team.Blue,HudKit.Aqua,world,driver.Strokes);
-            opponent = art.FootRing(Team.Red,HudKit.Coral,world,driver.Strokes);
-            focus = Stroke("Target ring",true,.08f);
+            hero = art.FootDecal(ArenaArt.FootTile.Blue,world,"Blue foot glow");
+            opponent = art.FootDecal(ArenaArt.FootTile.Red,world,"Red foot glow");
+            playerBoost = EmpoweredRing(owner.Simulation.Player,hero);
+            rivalBoost = EmpoweredRing(owner.Simulation.Bot,opponent);
+            focus = art.FootDecal(ArenaArt.FootTile.Gold,world,"Target ring").GetComponent<MeshRenderer>();
             range = Stroke("Skill range",true,.052f);
             path = Stroke("Aim path",false,.17f);
             end = Stroke("Target area",true,.1f);
@@ -264,6 +267,14 @@ namespace Starfall.Mobile.View
                 stroke.SetPosition(i,position+new Vector3(Mathf.Cos(a)*radius,0,Mathf.Sin(a)*radius));
             }
         }
+        Transform EmpoweredRing(MobileHero unit, Transform ring)
+        {
+            if (unit.Id != HeroId.Gale) return null;
+            var gold = art.FootDecal(ArenaArt.FootTile.Gold,ring,"Empowered shot");
+            gold.localScale = new Vector3(.54f,1,.54f);
+            return gold;
+        }
+
         void Rings(MobileHero p)
         {
             var router = driver.Router;
@@ -274,6 +285,8 @@ namespace Starfall.Mobile.View
             opponent.gameObject.SetActive(rival.IsAlive);
             hero.position = actors[p].Model.position;
             opponent.position = actors[rival].Model.position;
+            if (playerBoost) playerBoost.gameObject.SetActive(p.Energy >= p.MaxEnergy || p.DoubleShotTime > 0);
+            if (rivalBoost) rivalBoost.gameObject.SetActive(rival.Energy >= rival.MaxEnergy || rival.DoubleShotTime > 0);
             range.enabled = path.enabled = end.enabled = dashArrow.enabled = outline.enabled = false;
             if (!p.IsAlive || !router.Pending.HasValue)
             {
@@ -363,7 +376,10 @@ namespace Starfall.Mobile.View
         void Highlight(MobileHero player,Unit target)
         {
             focus.enabled = player.IsAlive && player.CanHit(target);
-            if (focus.enabled) Ring(focus,At(target.Position),target.Radius+.35f,HudKit.Gold);
+            if (!focus.enabled) return;
+            float radius = target.Radius + .35f;
+            focus.transform.position = At(target.Position);
+            focus.transform.localScale = new Vector3(radius,1,radius);
         }
 
         void Rectangle(Vector3 start,Vector3 finish,Vector3 width)

@@ -54,10 +54,10 @@ namespace Starfall.Mobile.View
 
         static (int suit, int skin, int trim) HeroPalette(HeroId id) => id switch
         {
-            HeroId.Ember => (0xDA3827, 0xFF952D, 0x75203A),
-            HeroId.Tide => (0x316DD8, 0x4AE5FE, 0x193987),
-            HeroId.Moss => (0x6C9938, 0xA9B99D, 0x263E45),
-            HeroId.Dusk => (0x6034C5, 0xA571FA, 0x291748),
+            HeroId.Ember => (0xC92D23, 0xFF692C, 0x651C26),
+            HeroId.Tide => (0x338AB9, 0x78DEED, 0x174A73),
+            HeroId.Moss => (0x708754, 0xB7AD92, 0x303D39),
+            HeroId.Dusk => (0x4C4372, 0x81659F, 0x241E3C),
             _ => throw new System.ArgumentOutOfRangeException(nameof(id))
         };
 
@@ -83,18 +83,18 @@ namespace Starfall.Mobile.View
                 case HeroId.Ember:
                     // A swept brush with a pale tip on the side opposite the sabre.
                     Lock(b,V(-.18f,.437f,.137f),V(-1.23f,.23f,.171f),V(-1.32f,1.295f,.45f),
-                        .32f,0xFFB42A,0xE73319);
+                        .32f,0xFF932A,0xB31E24);
                     Lock(b,V(-1.081f,.669f,.318f),V(-1.38f,1.02f,.464f),V(-1.233f,1.53f,.49f),
-                        .197f,0xFFFFDB,0xFFAF3A);
+                        .197f,0xFFEB91,0xFE7030);
                     Plume(b,V(-.757f,.455f,.211f),V(-1.156f,.69f,.141f),V(-1.487f,.932f,.132f),
-                        .117f,0xFFAD20,0xFF4C18,Vector3.back);
+                        .117f,0xFFD354,0xEE3822,Vector3.back);
                     b.Star(V(0,.557f,-.548f),.129f);
                     break;
                 case HeroId.Tide:
-                    b.Drum(V(0,.184f,-.06f),.481f,.485f,.278f,0x2B86D6,10);
+                    b.Drum(V(0,.184f,-.06f),.481f,.485f,.278f,0x3589B8,10);
                     for (int s=-1;s<=1;s+=2)
                         Plume(b,V(0,.621f,-.51f),V(.285f*s,.253f,-.522f),V(.684f*s,.244f,-.331f),
-                            .164f,0xAEFFF8,0x28A7E9,Vector3.back);
+                            .164f,0xAFF6F7,0x246FA2,Vector3.back);
                     b.Orb(V(0,.537f,-.551f),.119f,.114f,.088f,White,8,5,0xF5789A);
                     break;
                 case HeroId.Moss:
@@ -104,10 +104,10 @@ namespace Starfall.Mobile.View
                 case HeroId.Dusk:
                     // Split scarf trails behind the off-hand while the knives move with the wrists.
                     Plume(b,V(-.233f,.678f,0),V(-1.094f,.302f,.384f),V(-1.348f,1.042f,.708f),
-                        .166f,0xFF63AF,0xA60977,Vector3.back);
+                        .166f,0xDA75B5,0x612551,Vector3.back);
                     Plume(b,V(-.164f,.628f,.085f),V(-.972f,.249f,.337f),V(-1.256f,.519f,.424f),
-                        .103f,0xFD3B9A,0x99076F,Vector3.back);
-                    b.Orb(V(0,.597f,-.143f),.443f,.116f,.417f,0xF72D8F,10,5,0x8A0D5F);
+                        .103f,0xB85098,0x502040,Vector3.back);
+                    b.Orb(V(0,.597f,-.143f),.443f,.116f,.417f,0xBB5599,10,5,0x5C264D);
                     break;
             }
         }
@@ -117,23 +117,23 @@ namespace Starfall.Mobile.View
             Vector3 grip = V(.18f*s,-.23f,-.18f);
             if (id == HeroId.Moss)
             {
-                b.Orb(V(.118f*s,.042f,0),.312f,.235f,.3f,0xB8DB49,7,4,0x40692C);
+                b.Orb(V(.118f*s,.042f,0),.312f,.235f,.3f,0x9FC76B,7,4,0x394D33);
                 var fist = grip+V(.063f*s,-.014f,-.053f);
-                b.Orb(fist,.385f,.343f,.36f,0xD3DBA8,6,4,0x314B52);
+                b.Orb(fist,.385f,.343f,.36f,0xB9AF93,6,4,0x343D40);
                 for (int i=-1;i<=1;i++)
-                    b.Orb(fist+V(.167f*i,.035f,-.254f+.055f*i*i),.117f,.178f,.136f,0xD4CFAC,5,4,0x4D655F);
-                Leaf(b,fist+V(0,.146f,-.303f),fist+V(.077f*s,.38f,.024f),.132f,0xF6FF93,0xB5DF30);
+                    b.Orb(fist+V(.167f*i,.035f,-.254f+.055f*i*i),.117f,.178f,.136f,0xD8CEA9,5,4,0x4C5756);
+                Leaf(b,fist+V(0,.146f,-.303f),fist+V(.077f*s,.38f,.024f),.132f,0xD5EA8F,0x66933E);
             }
             else if (id == HeroId.Tide && s > 0)
             {
                 Vector3 pearl = grip+V(.612f,.646f,.118f);
                 var socket = pearl+V(-.095f,-.229f,-.04f);
-                b.Stem(grip+V(-.145f,-.143f,-.088f),socket,.062f,.052f,0x1F67BD,7);
-                b.Orb(socket,.122f,.111f,.124f,Gold,8,4,Bronze);
-                b.Orb(pearl,.184f,.198f,.184f,0xFDFFFF,10,6,0x65BCFF);
+                b.Stem(grip+V(-.145f,-.143f,-.088f),socket,.062f,.052f,0x20557D,7);
+                b.Orb(socket,.122f,.111f,.124f,Sun,8,4,Bronze);
+                b.Orb(pearl,.184f,.198f,.184f,0xF4FFFF,10,6,0x4DAFCF);
                 for (int i=-1;i<=1;i+=2)
                     Plume(b,socket,pearl+V(.429f*i,-.185f,.01f),pearl+V(.181f*i,.317f+.06f*i,.064f),
-                        .079f,0x53FAFF,0x2957D2,Vector3.back);
+                        .079f,0x92F2F6,0x255D95,Vector3.back);
             }
             else if (id == HeroId.Dusk || id == HeroId.Ember && s > 0)
             {
@@ -141,17 +141,17 @@ namespace Starfall.Mobile.View
                 Vector3 guard = grip+V(.16f*s,.033f,-.08f);
                 b.Stem(grip,guard,.067f,.067f,Ink);
                 var quillon=V(.066f*s,-.154f,-.118f);
-                b.Stem(guard-quillon,guard+quillon,.062f,.062f,Gold);
+                b.Stem(guard-quillon,guard+quillon,.062f,.062f,Sun);
                 var tip = guard+(fire ? V(.635f,.75f,-.086f) : V(.613f*s,.224f,-.362f));
                 var bend = guard+(fire ? V(.585f,.132f,-.104f) : V(.234f*s,.354f,-.034f));
-                Plume(b,guard,bend,tip,fire ? .172f : .124f,fire ? 0xFFEE79 : Cyan,
-                    fire ? 0xFF5318 : 0x6234E9,V(0,.73f,-.68f));
+                Plume(b,guard,bend,tip,fire ? .172f : .124f,fire ? 0xFFED91 : 0xBBF7FF,
+                    fire ? 0xF3471E : 0x514889,V(0,.73f,-.68f));
                 if (fire)
                     Plume(b,guard,V(.312f,.322f,-.091f)+guard,guard+V(.299f,.595f,.037f),
                         .081f,Gold,0xF03818,Vector3.back);
                 else
                     Plume(b,guard,guard+V(.186f*s,-.151f,-.234f),guard+V(.477f*s,-.042f,-.292f),
-                        .068f,0xE4CCFF,0xA329E3,Vector3.back);
+                        .068f,0xDCC7FF,0x8B448D,Vector3.back);
             }
         }
 
@@ -163,10 +163,10 @@ namespace Starfall.Mobile.View
             if (stone)
             {
                 b.Orb(V(0,-.065f,-.48f),.67f,.42f,.29f,0x243F3E,8,4);
-                b.Orb(V(0,.38f,-.13f),.82f,.32f,.61f,0xBBE452,10,5,0x436B2E);
-                b.Orb(V(-.36f,.514f,-.234f),.401f,.201f,.396f,0xE4F878,7,4,0x619337);
-                Leaf(b,V(.167f,.576f,-.501f),V(.527f,.117f,-.75f),.17f,0xBDE53F,0x5AAC2C);
-                Leaf(b,V(.431f,.522f,-.449f),V(.744f,.22f,-.57f),.11f,0xE6F764,0x7AB034);
+                b.Orb(V(0,.38f,-.13f),.82f,.32f,.61f,0x98C46B,10,5,0x3B5133);
+                b.Orb(V(-.36f,.514f,-.234f),.401f,.201f,.396f,0xC5DC8A,7,4,0x547243);
+                Leaf(b,V(.167f,.576f,-.501f),V(.527f,.117f,-.75f),.17f,0xABD66B,0x518441);
+                Leaf(b,V(.431f,.522f,-.449f),V(.744f,.22f,-.57f),.11f,0xD3E78B,0x72944A);
                 for (int s=-1;s<=1;s+=2)
                 {
                     b.Orb(V(.68f*s,-.17f,-.23f),.23f,.3f,.25f,0xD1CDB1,6,4,0x657C73);
@@ -177,7 +177,7 @@ namespace Starfall.Mobile.View
             if (id == HeroId.Dusk)
                 b.Orb(V(0,-.07f,-.405f),.648f,.497f,.36f,0x281B50,16,8,0x483676);
             else
-                b.Orb(V(0,-.15f,-.395f),.627f,.473f,.338f,id == HeroId.Tide ? 0xDCFCFF : Cream,16,8);
+                b.Orb(V(0,-.15f,-.395f),.627f,.473f,.338f,id == HeroId.Tide ? 0xB5EFF6 : 0xFFD18B,16,8);
             for (int s=-1;s<=1;s+=2)
             {
                 if (id == HeroId.Ember || id == HeroId.Dusk)
@@ -185,15 +185,15 @@ namespace Starfall.Mobile.View
                     bool fox = id == HeroId.Ember;
                     Vector3 baseEar = V(.455f*s,.346f,-.084f);
                     Vector3 tip = V((fox ? .904f : .641f)*s,fox ? 1.056f : 1.007f,-.122f);
-                    b.Stem(baseEar,tip,.32f,0,fox ? 0xFF7820 : trim,8);
+                    b.Stem(baseEar,tip,.32f,0,fox ? 0xF35427 : trim,8);
                     b.Stem(baseEar+V(.026f*s,.03f,-.176f),tip+V(-.03f*s,-.11f,-.054f),
                         .16f,0,fox ? Cream : 0xF989DE,6);
                     if (fox)
                     {
                         Lock(b,V(.372f*s,-.265f,-.438f),V(.789f*s,-.32f,-.435f),V(.987f*s,.014f,-.305f),
-                            .175f,0xFFFCE5,0xF5A05C);
+                            .175f,0xFFEBAD,0xDF6230);
                         Lock(b,V(.391f*s,-.307f,-.403f),V(.644f*s,-.459f,-.389f),V(.847f*s,-.345f,-.305f),
-                            .114f,Cream,0xFC9970);
+                            .114f,0xFFE29C,0xC93724);
                         b.Stem(V(.13f*s,.116f,-.687f),V(.445f*s,.258f,-.525f),.05f,.055f,trim);
                     }
                     else
@@ -206,9 +206,9 @@ namespace Starfall.Mobile.View
                 if (id == HeroId.Tide)
                 {
                     var fin=V(.522f*s,-.133f,-.234f);
-                    Plume(b,fin,V(.753f*s,.305f,-.256f),V(1.085f*s,.623f,.034f),.164f,0xB3FFFA,0x1684D5,Vector3.back);
-                    Plume(b,fin,V(.881f*s,.025f,-.237f),V(1.158f*s,.238f,-.091f),.152f,0x5AFBFD,0x2061CA,Vector3.back);
-                    Plume(b,fin,V(.768f*s,-.362f,-.198f),V(1.029f*s,-.168f,-.099f),.123f,0xA5FFFA,0x198FE9,Vector3.back);
+                    Plume(b,fin,V(.753f*s,.305f,-.256f),V(1.085f*s,.623f,.034f),.164f,0xB5F5F0,0x297EAE,Vector3.back);
+                    Plume(b,fin,V(.881f*s,.025f,-.237f),V(1.158f*s,.238f,-.091f),.152f,0x7BDDE7,0x235C8F,Vector3.back);
+                    Plume(b,fin,V(.768f*s,-.362f,-.198f),V(1.029f*s,-.168f,-.099f),.123f,0x98E8EA,0x388CB4,Vector3.back);
                     b.Orb(V(.591f*s,-.27f,-.44f),.126f,.137f,.129f,White,9,6,0x8EAFEF);
                     b.Orb(V(.42f*s,-.236f,-.638f),.091f,.041f,.033f,0xFF9BBB);
                 }
@@ -259,13 +259,13 @@ namespace Starfall.Mobile.View
                 case HeroId.Tide:
                     for (int i=-2;i<=2;i++)
                         Plume(b,V(0,-.327f,-.67f),V(.209f*i,.157f,-.678f),V(.304f*i,.48f-.099f*i*i,-.26f),
-                            .147f,i%2==0 ? 0xFFFCEA : 0xFFB5C7,0xE95A8B,Vector3.back);
+                            .147f,i%2==0 ? 0xEFFBF2 : 0xEDB6D5,0xA05F92,Vector3.back);
                     b.Orb(V(0,-.232f,-.69f),.166f,.16f,.14f,White,10,6,0x95EFFA);
                     break;
                 case HeroId.Moss:
                     b.Stem(V(0,-.05f,-.08f),V(0,.23f,-.075f),.062f,.048f,0x427C35);
-                    Plume(b,V(0,.17f,-.084f),V(-.321f,.618f,-.18f),V(-.697f,.322f,-.116f),.206f,0xDFF85D,0x4A971B,Vector3.back);
-                    Plume(b,V(0,.17f,-.084f),V(.27f,.263f,-.266f),V(.456f,.657f,-.052f),.184f,0xF2FF6D,0x56A733,Vector3.back);
+                    Plume(b,V(0,.17f,-.084f),V(-.321f,.618f,-.18f),V(-.697f,.322f,-.116f),.206f,0xC5E888,0x497840,Vector3.back);
+                    Plume(b,V(0,.17f,-.084f),V(.27f,.263f,-.266f),V(.456f,.657f,-.052f),.184f,0xDBF088,0x618F49,Vector3.back);
                     b.Orb(V(-.091f,.112f,-.153f),.094f,.099f,.096f,0xFF972E,7,4,0xBF2A21);
                     break;
                 case HeroId.Dusk:

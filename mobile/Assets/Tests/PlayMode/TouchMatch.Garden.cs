@@ -143,6 +143,90 @@ namespace Starfall.Mobile.Tests
             yield return null;
         }
 
+        [UnityTest] public IEnumerator FootDecalsRenderTheFourAtlasCells()
+        {
+            // Read the runtime UVs through the shader, including Android texture compression.
+            var world = GameObject.Find("Battle World").transform;
+            var stage = new GameObject("Foot decal samples").transform;
+            var cam = new GameObject("Decal camera").AddComponent<Camera>();
+            cam.transform.SetParent(stage,false);
+            var rt = RenderTexture.GetTemporary(512,128,24);
+            try
+            {
+                var names = new[] { "Blue foot glow", "Red foot glow", "Target ring", "Blue Hero" };
+                for (int i=0;i<names.Length;i++)
+                {
+                    var source = world.Find(names[i]);
+                    var tile = new GameObject(names[i]) { layer = 30 };
+                    tile.transform.SetParent(stage,false);
+                    tile.transform.localPosition = Vector3.right*((i-1.5f)*2.8f);
+                    tile.AddComponent<MeshFilter>().sharedMesh = source.GetComponent<MeshFilter>().sharedMesh;
+                    tile.AddComponent<MeshRenderer>().sharedMaterial = source.GetComponent<MeshRenderer>().sharedMaterial;
+                }
+                cam.enabled = false;
+                cam.cullingMask = 1<<30;
+                cam.orthographic = true;
+                cam.orthographicSize = 1.4f;
+                cam.aspect = 4;
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = Color.gray;
+                cam.targetTexture = rt;
+                cam.transform.SetPositionAndRotation(Vector3.up*10,Quaternion.Euler(90,0,0));
+                var shot = Capture(cam,rt);
+                try
+                {
+                    if (System.Environment.GetEnvironmentVariable("STARFALL_RECORD") == "1")
+                        WriteFrame(shot,"unit-review/foot-cells");
+                    var blue = shot.GetPixel(99,64);
+                    var red = shot.GetPixel(227,64);
+                    var gold = shot.GetPixel(366,64);
+                    Assert.Greater(blue.b,blue.r+.3f);
+                    Assert.Greater(red.r,red.b+.3f);
+                    Assert.Greater(gold.g,gold.b+.08f);
+                    float center = shot.GetPixel(448,64).grayscale;
+                    float penumbra = shot.GetPixel(470,64).grayscale;
+                    float outer = shot.GetPixel(490,64).grayscale;
+                    Assert.Less(center,penumbra);
+                    Assert.Less(penumbra,outer);
+                    Assert.Greater(outer-center,.2f);
+                    Assert.AreEqual(shot.GetPixel(0,0).grayscale,shot.GetPixel(64,64).grayscale,.03f);
+                }
+                finally { Object.Destroy(shot); }
+            }
+            finally
+            {
+                cam.targetTexture = null;
+                RenderTexture.ReleaseTemporary(rt);
+                Object.Destroy(stage.gameObject);
+            }
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator LaneAndCampModelsHaveLitFacesAndInk()
+        {
+            var art = new ArenaArt(game.Garden,game.Units,game.EnemyUnits);
+            var stage = new GameObject("Unit portraits").transform;
+            bool record = System.Environment.GetEnvironmentVariable("STARFALL_RECORD") == "1";
+            try
+            {
+                void Check(UnitKind kind, Team team)
+                {
+                    var model = art.CreateModel(kind,team,stage);
+                    model.Find(kind+" shadow").gameObject.SetActive(false);
+                    var surface = model.GetComponent<MeshRenderer>().sharedMaterial;
+                    Color32 ink = surface.GetColor(team==Team.Red ? "_OutlineWarmColor" : "_OutlineColor");
+                    Portrait(game.FollowCamera,model,record ? $"unit-review/{team}-{kind}" : null,
+                        kind == UnitKind.Boss ? 2.6f : 2,ink);
+                }
+                Check(UnitKind.Minion,Team.Blue);
+                Check(UnitKind.Minion,Team.Red);
+                Check(UnitKind.Monster,Team.Neutral);
+                Check(UnitKind.Boss,Team.Neutral);
+            }
+            finally { Object.Destroy(stage.gameObject); }
+            yield return null;
+        }
+
         [UnityTest] public IEnumerator GardenReusesGeometryAndFreezesWithMatch()
         {
             var world = GameObject.Find("Battle World").transform;
@@ -169,18 +253,31 @@ namespace Starfall.Mobile.Tests
                 Assert.IsTrue(expected.shader.isSupported);
                 Assert.IsNull(region.GetComponent<Collider>());
             }
+            var feet = Resources.Load<Material>("UnitFootRings");
+            Assert.IsTrue(feet.shader.isSupported);
+            var sharedShadow = world.Find("Blue Hero").GetComponent<MeshFilter>().sharedMesh;
             foreach (Team team in new[] { Team.Blue, Team.Red })
             {
                 var minion = art.CreateModel(UnitKind.Minion,team,copy.transform);
                 var surface = team == Team.Blue ? game.Units : game.EnemyUnits;
                 Assert.AreSame(surface,minion.GetComponent<MeshRenderer>().sharedMaterial);
-                Assert.AreSame(game.Garden,minion.Find("Minion shadow").GetComponent<MeshRenderer>().sharedMaterial);
+                var shadow = minion.Find("Minion shadow");
+                Assert.AreSame(feet,shadow.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(sharedShadow,shadow.GetComponent<MeshFilter>().sharedMesh);
                 var ring = world.Find(team+" foot glow");
-                Assert.AreSame(game.Strokes,ring.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(feet,ring.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreEqual(4,ring.GetComponent<MeshFilter>().sharedMesh.vertexCount);
                 foreach (var kind in new[] { UnitKind.Tower, UnitKind.Base, UnitKind.Wall, UnitKind.Clone })
                     Assert.AreSame(game.Garden,art.CreateModel(kind,team,copy.transform).GetComponent<MeshRenderer>().sharedMaterial);
             }
-            Assert.AreSame(game.Garden,art.CreateModel(UnitKind.Monster,Team.Neutral,copy.transform).GetComponent<MeshRenderer>().sharedMaterial);
+            foreach (var kind in new[] { UnitKind.Monster, UnitKind.Boss })
+            {
+                var monster = art.CreateModel(kind,Team.Neutral,copy.transform);
+                Assert.AreSame(game.Units,monster.GetComponent<MeshRenderer>().sharedMaterial);
+                var shadow = monster.Find(kind+" shadow");
+                Assert.AreSame(feet,shadow.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(sharedShadow,shadow.GetComponent<MeshFilter>().sharedMesh);
+            }
             Debug.Log($"Garden: {regions.Length} batches, {regions.Sum(r => r.sharedMesh.vertexCount)} vertices");
             copy.SetActive(false);
             Object.Destroy(copy);

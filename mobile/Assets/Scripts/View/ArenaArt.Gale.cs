@@ -5,12 +5,12 @@ namespace Starfall.Mobile.View
 {
     public sealed partial class ArenaArt
     {
-        const int Jade = 0x00B99A, Pine = 0x053751, Mint = 0x9CFFE4;
-        const int Peach = 0xFFDFB7, Sun = 0xFFE676, Bronze = 0xA25121;
+        const int Jade = 0x38A39A, Pine = 0x143D4F, Mint = 0x91EFD2;
+        const int Peach = 0xFFDAAB, Sun = 0xFFDF8A, Bronze = 0xA25121;
 
         static HeroMotion GaleHero(Transform root, bool red, Func<string,Transform,Vector3,Action<Batch>,Transform> part)
         {
-            int jewel = red ? Red : 0x39EFFF;
+            int jewel = red ? Red : 0x63EBD9;
             var body = part("Body",root,Vector3.zero,b => GaleJacket(b,jewel));
             var mantle = part("Wind mantle",body,V(0,.72f,-.06f),GaleMantle);
             var head = part("Head",body,V(0,1.51f,.17f),b => GaleHead(b,jewel));
@@ -120,7 +120,7 @@ namespace Starfall.Mobile.View
 
         static void GaleHead(Batch b,int jewel)
         {
-            b.Orb(V(0,.083f,.13f),.756f,.695f,.651f,0x0BA9A0,20,12,Pine);
+            b.Orb(V(0,.083f,.13f),.756f,.695f,.651f,0x349C99,20,12,Pine);
             b.Orb(V(0,-.079f,-.173f),.647f,.594f,.482f,0xFFF1CD,20,12,0xFFB38E);
             for (int s=-1;s<=1;s+=2)
             {
@@ -132,19 +132,19 @@ namespace Starfall.Mobile.View
                 b.Orb(V(.401f*s,-.29f,-.525f),.087f,.035f,.03f,0xFF9384,8,4);
                 // Leave a negative space under each ear between the long swept locks.
                 Lock(b,V(.38f*s,.41f,.26f),V(.95f*s,-.04f,.51f),V(1.17f*s,-.699f,.18f),.25f,Jade,Pine);
-                Lock(b,V(.43f*s,.11f,.21f),V(.49f*s,-.89f,.29f),V(1.034f*s,-.88f,.021f),.29f,0x19DAB0,Pine);
+                Lock(b,V(.43f*s,.11f,.21f),V(.49f*s,-.89f,.29f),V(1.034f*s,-.88f,.021f),.29f,0x4EC8AA,Pine);
                 Lock(b,V(.56f*s,-.19f,.15f),V(.863f*s,-.85f,-.13f),V(.58f*s,-1.07f,-.013f),.171f,Mint,0x006678);
                 Lock(b,V(.29f*s,.58f,.038f),V(.85f*s,.39f,-.058f),V(.94f*s,.052f,.036f),.205f,Mint,0x007F87);
-                Lock(b,V(.4f*s,.395f,-.32f),V(.7f*s,.021f,-.596f),V(.518f*s,-.461f,-.469f),.138f,0x49F9C1,Pine);
+                Lock(b,V(.4f*s,.395f,-.32f),V(.7f*s,.021f,-.596f),V(.518f*s,-.461f,-.469f),.138f,0x5DDBB7,Pine);
                 b.Stem(V(0,-.369f,-.603f),V(.086f*s,-.346f,-.597f),.016f,.009f,0x8E393C,6);
             }
             // Offset parting and a long, asymmetric fringe give Gale a wind-swept silhouette.
             Lock(b,V(.11f,.623f,-.06f),V(-.502f,.902f,-.04f),V(-.858f,.396f,-.147f),.217f,Mint,0x03757E);
-            Lock(b,V(.014f,.644f,-.141f),V(.463f,.828f,-.197f),V(.749f,.423f,-.117f),.194f,0x54FFD2,0x017F7F);
-            Lock(b,V(.12f,.618f,-.265f),V(-.433f,.519f,-.637f),V(-.617f,.066f,-.491f),.227f,0x55F6BE,0x006B70);
-            Lock(b,V(.033f,.616f,-.251f),V(.473f,.54f,-.612f),V(.543f,.032f,-.514f),.22f,0x69FFD0,0x007978);
+            Lock(b,V(.014f,.644f,-.141f),V(.463f,.828f,-.197f),V(.749f,.423f,-.117f),.194f,0x5EDCBF,0x205F71);
+            Lock(b,V(.12f,.618f,-.265f),V(-.433f,.519f,-.637f),V(-.617f,.066f,-.491f),.227f,0x50CCA9,0x195B68);
+            Lock(b,V(.033f,.616f,-.251f),V(.473f,.54f,-.612f),V(.543f,.032f,-.514f),.22f,0x72E6BE,0x1D6572);
             Lock(b,V(.118f,.619f,-.221f),V(-.042f,.304f,-.825f),V(-.334f,.134f,-.656f),.173f,Mint,0x036C75);
-            Lock(b,V(.156f,.48f,-.423f),V(.123f,.221f,-.708f),V(.181f,.049f,-.667f),.099f,0x4EF5BB,0x035473);
+            Lock(b,V(.156f,.48f,-.423f),V(.123f,.221f,-.708f),V(.181f,.049f,-.667f),.099f,0x52C5AB,0x1C4A61);
             // The ivory coronet and the bow share a swept, split-wing silhouette.
             for (int s=-1;s<=1;s+=2)
             {
@@ -176,7 +176,7 @@ namespace Starfall.Mobile.View
         static void GaleJacket(Batch b,int jewel)
         {
             b.Orb(V(0,.428f,-.297f),.353f,.154f,.27f,Pine,12,6);
-            b.Stem(V(0,.48f,-.313f),V(0,.855f,-.141f),.283f,.35f,0x07546A,12);
+            b.Stem(V(0,.48f,-.313f),V(0,.855f,-.141f),.283f,.35f,0x236979,12);
             b.Stem(V(0,.421f,-.351f),V(0,.537f,-.288f),.353f,.3f,Pine,12);
             b.Stem(V(0,.479f,-.322f),V(0,.517f,-.298f),.336f,.316f,Gold,12);
             b.Orb(V(0,.747f,-.22f),.415f,.127f,.373f,Cream,12,6,0x91CDCC);
@@ -208,10 +208,10 @@ namespace Starfall.Mobile.View
             {
                 Vector3 root=V(0,.135f*s,0), elbow=V(0,.328f*s,.079f);
                 Vector3 arch=V(0,.6f*s,-.015f), bend=V(0,.833f*s,-.215f), tip=GaleRig.Nock(s);
-                b.Stem(root,elbow,.091f,.107f,Gold,8);
+                b.Stem(root,elbow,.091f,.107f,Sun,8);
                 b.Stem(elbow,arch,.097f,.076f,Pine,8);
-                b.Stem(arch,bend,.076f,.053f,Jade,8);
-                b.Stem(bend,tip,.056f,.044f,Gold,8);
+                b.Stem(arch,bend,.076f,.053f,0x246D77,8);
+                b.Stem(bend,tip,.056f,.044f,Sun,8);
                 Plume(b,bend,V(0,1.044f*s,-.188f),tip+V(0,.122f*s,.267f),.084f,Sun,Bronze,Vector3.right);
                 Plume(b,elbow,V(0,.637f*s,.327f),V(0,.926f*s,.024f),.149f,Cream,Gold,Vector3.right);
                 Plume(b,elbow,V(0,.372f*s,.306f),V(0,.64f*s,.444f),.111f,Mint,Jade,Vector3.right);

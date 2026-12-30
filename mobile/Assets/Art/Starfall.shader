@@ -66,12 +66,12 @@ Shader "Starfall/Garden"
                     half crest = first * .62h + second * .38h;
                     float bank = abs(p.x - .43*sin(p.y*.45) - .19*sin(p.y*1.35));
                     half edge = smoothstep(1.38h,2.29h,bank);
-                    half foam = edge * smoothstep(.28h,.62h,crest);
-                    half3 tint = lerp(half3(.51h,.86h,1.06h),half3(.44h,.94h,.94h),edge);
-                    half3 water = bed * tint + half3(.13h,.19h,.18h)*crest;
+                    half foam = edge * smoothstep(.34h,.66h,crest);
+                    half3 tint = lerp(half3(.47h,.82h,1.04h),half3(.44h,.94h,.94h),edge);
+                    half3 water = bed * tint + half3(.11h,.17h,.17h)*crest;
                     water *= lerp(.43h,.99h,smoothstep(.28h,.96h,paint.b));
                     water = lerp(water,paint.rgb,.24h);
-                    water += half3(.27h,.23h,.18h)*foam + half3(.10h,.065h,.04h)*smoothstep(.52h,.74h,crest);
+                    water += half3(.21h,.18h,.145h)*foam + half3(.075h,.05h,.035h)*smoothstep(.56h,.78h,crest);
                     paint.rgb = lerp(paint.rgb,water,flow);
                 }
                 return paint.rgb;
