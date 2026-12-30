@@ -500,8 +500,7 @@ MonoBehaviour:
   FollowCamera: {fileID: 209420436}
   Garden: {fileID: 2100000, guid: 775aac28d132164458fe262aa1ab246b, type: 2}
   Strokes: {fileID: 2100000, guid: f4662263539691c48b78fcb6bd42ca65, type: 2}
-  Units: {fileID: 2100000, guid: 3c96b9158cc04e4f9f31b6bb0a8aaf66, type: 2}
-  EnemyUnits: {fileID: 2100000, guid: 80a0b7e7fd4a44b68f293cf62bfb6b90, type: 2}
+  UnitSprites: {fileID: 2100000, guid: 81be9ae7088749e3905c1f8c1a0f694a, type: 2}
   Router: {fileID: 1441790215}
   Hud: {fileID: 1428573203}
 --- !u!82 &1441790217

@@ -2,9 +2,16 @@
 
 ## 当前总目标与验收标准
 
-在 `D:/ideaWorkspace/game2` 沿用 `gpt-image/Vibrant Fantasy MOBA Battlefield.png` 的画风，让英雄和小兵在木桥、石路和河面上更清晰，保留地图、30 Hz 模拟、关节及输入规则。验收涵盖六名英雄、焰角、两队小兵、实战双画幅前后录制、绘制统计和 Android ARM64 调试包。本轮结果见各节首条「角色、野怪与四格贴花」，下方保留地图及此前版本记录。
+以 `a9713bb` 为基线，沿用 55° 正交相机，把用户提供的 14 张透明立绘接入英雄、小兵、野怪和建筑，保持模拟、输入、脚影与血条锚点，验收覆盖双画幅实录、遮挡、动作、绘制统计及 ARM64 测试包。以下各节以「2.5D 立绘」为最新结果，其余为历史记录。
 
 ## 已完成改动清单
+
+### 2.5D 立绘
+
+- `mobile/Assets/Art/Starfall_Sprite25D.shader`、同名材质与元数据，`mobile/Assets/Resources/UnitSprites.meta` 和 14 份 PNG 导入元数据。原图未改。Unity 同时为已有参考图 `mobile/Assets/Art/RefSupplement/CoreAndTowers_2048x2048.png` 生成元数据，参考图未入包。
+- `mobile/Assets/Scripts/View/ArenaArt.cs` 的 Painting、CreateHero、CreateModel 和 Dispose 负责底部锚点、贴图材质复用与释放。`ArenaArt.Heroes.cs` 和 `ArenaArt.Gale.cs` 保留召唤物和环境所需几何。`ArenaArt.River.cs` 与 `mobile/Assets/Art/GardenCutout.shader` 让松树冠使用树干深度。
+- 同目录 `HeroMotion.cs`、`BattleView.cs` 处理转向、步伐、前冲、闪白、缩小淡出和回收。`GaleRig.cs`、`BattleEffects.Gale.cs` 将蓄力箭挂到绘制的弓上。
+- `mobile/Assets/Scenes/Main.unity`、`mobile/Assets/Editor/BuildMobilePrototype.cs`、`mobile/Assets/Scripts/Input/MatchDriver.cs` 仅调整显示用材质引用和释放。`mobile/Assets/Tests/EditMode/MatchRules.cs`、`mobile/Assets/Tests/PlayMode/TouchMatch.cs` 与 `TouchMatch.Garden.cs` 校验导入、画面、动作和真实遮挡。说明见 `mobile/README.md`。
 
 ### 0.5.4 角色、野怪与四格贴花
 
@@ -70,6 +77,12 @@
 
 ## 已运行验证与真实结果
 
+### 2.5D 立绘
+
+`dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 通过。设置 `$env:STARFALL_RECORD='1'` 后运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，EditMode 8/8、PlayMode 51/51，构建零错误。两条 Unity 警告与基线相同，涉及 SDK XML 版本与无图形构建的环境探针。调试签名、对齐、包名和 ARM64 均通过。APK 30,900,453 → 31,064,555 字节，SHA-256 `826096038518ee83c058ee38c3c55f12cdcf8ea0938c14f14fc1c64d40a23223`。
+
+编辑器 1.40 秒中桥五帧 Draw Call 稳定，2340 × 1080 为 108 → 68，1024 × 768 为 106 → 64。522 张动作与战斗帧未检出错误洋红。证据保存在 `output/sprite25d/`。模拟器 API 36 已核对安装摘要，首次固定等待选角截图过早，按画面变化复测后选角、夜刃 Q、暂停、重开通过，详见 `recheck.log`。
+
 ### 0.5.4 角色、野怪与四格贴花，2026 年 12 月 30 日
 
 - `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release`、Release 构建、format analyzers、git diff --check 通过，119 个 GUID 唯一。设置 `STARFALL_RECORD=1` 后运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，EditMode 7/7、PlayMode 49/49。录制后运行 `python mobile/Tools/bake_hero_atlas.py`，与入包图集摘要一致。
@@ -134,6 +147,10 @@
 
 ## 未完成事项与下一步第一条指令
 
+### 2.5D 立绘
+
+本次开发与自动化验收已完成。若继续做设备验收，先运行 `adb devices -l` 确认目标实体设备，再测团战帧时间、GC 与连续重开内存。实录对比见 `output/sprite25d/battle-2340.png` 和 `battle-1024.png`。
+
 角色、野怪、四格贴花和河面已完成，双画幅与 Android 模拟器验收通过。后续有实体测试机时先核对 `output/unit-look/device.log` 与 `adb devices -l`，优先测量野怪描边和接触影增加的绘制开销。
 
 1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
@@ -141,6 +158,10 @@
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+### 2.5D 立绘
+
+保持 `GardenFloor.png` 及其 GUID、ETC2 RGBA8 和水面遮罩不变。位置 (5.69, 5.95) 在松树前、实体灌木后，验证树冠时须将两者分层。不要用旧网格描边色或实体弓骨骼判断立绘是否正常。测试包沿用 0.5.4 / 10，输出目录不入库。
 
 - 角色和河面沿用 0.5.4 / 10。两个无 LightMode 标签的通道会导致只画深色外壳。修复前像素测试报 `Blue Hero missing lit surface`。编辑器返回的标签名会转大写，测试按大小写无关匹配。统计时关闭相机自动渲染，每帧只发一次绘制请求，否则读数会翻倍。旧版独立工程在 Git 忽略的 `output/unit-review/baseline/`，完整对照图在 `output/unit-review/final/`。不要提交输出、临时文件或 APK。
 

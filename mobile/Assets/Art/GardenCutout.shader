@@ -27,11 +27,11 @@ Shader "Starfall/GardenCutout"
             {
                 Varyings o;
                 float3 p = TransformObjectToWorld(v.position);
-                // Keep the silhouette and relative depth of the crossed cards, but fit
-                // their depth between the floor (-.078) and units in this orthographic view.
+                // Ground cover stays under moving feet. Pine cards (alpha zero)
+                // already have the depth of their trunk, so a unit can pass behind.
                 float3 ray = GetViewForwardDir();
                 float layer = -.068 + clamp(p.y,0,4) * .015;
-                p += ray * ((p.y-layer) / max(-ray.y,.01));
+                p += ray * ((p.y-layer) / max(-ray.y,.01)) * v.tint.a;
                 o.position = TransformWorldToHClip(p);
                 o.uv = v.uv;
                 o.tint = v.tint.rgb;

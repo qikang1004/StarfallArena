@@ -49,9 +49,19 @@ namespace Starfall.Mobile.View
             float height = width*frame.height/frame.width;
             var foot = V(x,-.061f,z);
             float angle = flip ? -.29f : .29f;
-            if (cross)
-                b.Card(frame,foot,V(.41f,0,-angle)*width,V(.04f,.68f,.53f)*height,!flip,0xBCD8D7);
-            b.Card(frame,foot,V(.5f,0,cross ? angle*.53f : 0)*width,V(0,.88f,.58f)*height,flip,White);
+            bool tree = kind == Plant.Pine;
+            void Layer(Vector3 span, Vector3 rise, bool mirror, int tint)
+            {
+                // Flatten a canopy onto its trunk plane without changing its projected silhouette.
+                if (tree)
+                {
+                    span = Vector3.ProjectOnPlane(span,SpellMesh.Front);
+                    rise = Vector3.ProjectOnPlane(rise,SpellMesh.Front);
+                }
+                b.Card(frame,foot,span,rise,mirror,tint,opacity:tree ? (byte)0 : (byte)255);
+            }
+            if (cross) Layer(V(.41f,0,-angle)*width,V(.04f,.68f,.53f)*height,!flip,0xBCD8D7);
+            Layer(V(.5f,0,cross ? angle*.53f : 0)*width,V(0,.88f,.58f)*height,flip,White);
         }
 
         static void PropAt(Batch b, Prop kind, float x, float z, float width, bool flip)

@@ -502,37 +502,45 @@ namespace Starfall.Mobile.Tests
             game.enabled=false;
             var hero=GameObject.Find("Blue Hero");
             var body=hero.transform.Find("Body");
-            var left=body.Find("Left foot");
-            var right=body.Find("Right foot");
-            var hand=body.Find("Right arm");
+            var skin=body.GetComponent<MeshRenderer>();
+            var plane=game.FollowCamera.transform.rotation;
             var target=game.Simulation.Bot;
             var move=Touch("Move",47);
             game.Stick.OnPointerDown(move);
             move.position+=Vector2.right*90*game.Hud.Scale;
             game.Stick.OnDrag(move);
             for(int tick=0;tick<6;tick++) game.Advance(1f/60);
-            Assert.Greater(Quaternion.Angle(left.localRotation,right.localRotation),20);
-            var run=hand.localRotation;
+            Assert.That(Quaternion.Angle(plane,body.rotation),Is.InRange(4f,6.1f));
+            Assert.Greater(body.localPosition.y,0);
+            Assert.Greater(body.localScale.x,0);
+            Assert.Less(Vector3.Angle(body.forward,game.FollowCamera.transform.forward),.1f);
             float origin=hero.transform.position.x;
             game.Cast(Ability.Q,target.Position);
             game.Advance(.05f);
             Assert.Greater(hero.transform.position.x,origin);
-            Assert.Greater(Quaternion.Angle(run,hand.localRotation),25);
-            var cast=hand.localRotation;
+            Assert.Greater(body.localPosition.x,.05f,"Cast leans into the shot while running");
+            Assert.Greater(body.localScale.y,1.03f);
+            var cast=body.localRotation;
+            var position=body.localPosition;
             game.Pause();
             game.Advance(.13f);
-            Assert.Less(Quaternion.Angle(cast,hand.localRotation),.1f);
+            Assert.Less(Quaternion.Angle(cast,body.localRotation),.1f);
+            Assert.AreEqual(position,body.localPosition);
             game.Resume();
             game.Simulation.Player.TakeDamage(9999);
             game.Advance(.12f);
             Assert.IsTrue(hero.activeSelf);
-            Assert.Less(body.localScale.x,1);
+            Assert.That(Mathf.Abs(body.localScale.x),Is.InRange(.1f,.98f));
+            var state=new MaterialPropertyBlock();
+            skin.GetPropertyBlock(state);
+            Assert.That(state.GetColor("_Tint").a,Is.InRange(.1f,.98f));
             for(int tick=0;tick<6;tick++) game.Advance(.1f);
             Assert.IsFalse(hero.activeSelf);
             for(int tick=0;tick<70;tick++) game.Advance(.1f);
             Assert.IsTrue(hero.activeSelf);
             Assert.AreEqual(-25,hero.transform.position.x,.01f);
             Assert.That(body.localScale.y,Is.InRange(.95f,1.05f));
+            Assert.IsFalse(skin.HasPropertyBlock());
             yield return null;
         }
 
@@ -1133,7 +1141,7 @@ namespace Starfall.Mobile.Tests
             var portraits=new HashSet<Sprite>();
             var icons=new HashSet<Sprite>();
             var names=new HashSet<string>();
-            var models=new HashSet<Mesh>();
+            var models=new HashSet<Texture>();
             foreach(HeroId id in System.Enum.GetValues(typeof(HeroId)))
             {
                 if (!game.Simulation.Started) Click("Choose hero");
@@ -1168,7 +1176,7 @@ namespace Starfall.Mobile.Tests
                 var labels=GameObject.Find("Hero stats").GetComponentsInChildren<Text>();
                 Assert.IsTrue(System.Array.Exists(labels,t=>t.text==game.Hud.HeroName));
                 Assert.IsTrue(portraits.Add(GameObject.Find("Portrait").transform.Find("Icon").GetComponent<Image>().sprite));
-                Assert.IsTrue(models.Add(GameObject.Find("Blue Hero").transform.Find("Body/Head").GetComponent<MeshFilter>().sharedMesh));
+                Assert.IsTrue(models.Add(GameObject.Find("Blue Hero").transform.Find("Body").GetComponent<MeshRenderer>().sharedMaterial.mainTexture));
                 foreach(Ability a in System.Enum.GetValues(typeof(Ability)))
                 {
                     var button=GameObject.Find("Ability "+a);
@@ -1319,14 +1327,21 @@ namespace Starfall.Mobile.Tests
             var p=game.Simulation.Player;
             var root=GameObject.Find("Blue Hero").transform;
             var body=root.Find("Body");
-            var bow=body.Find("Recurve bow");
-            var arrow=bow.Find("Nocked arrow");
-            var upper=bow.Find("Upper string");
-            var lower=bow.Find("Lower string");
-            var hand=body.Find("Drawing hand");
             var mesh=GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh;
-            Assert.IsFalse(arrow.gameObject.activeSelf);
-            Assert.Greater(bow.GetComponent<MeshFilter>().sharedMesh.bounds.size.y,1.7f);
+            Assert.AreEqual("hero_gale",body.GetComponent<Renderer>().sharedMaterial.mainTexture.name);
+            bool DrawnArrow()
+            {
+                // The two ends of the charged shaft are two pairs of vertices in the VFX batch.
+                var vertices=mesh.vertices;
+                var tip=body.TransformPoint(.68f,.72f,0)-game.FollowCamera.transform.forward*1.65f
+                    +Vector3.right*Mathf.Lerp(.66f,.39f,p.Charge);
+                var tail=tip-Vector3.right*(.85f+.48f*p.Charge);
+                for (int i=0;i+3<vertices.Length;++i)
+                    if (Vector3.Distance((vertices[i]+vertices[i+1])*.5f,tail)<.012f &&
+                        Vector3.Distance((vertices[i+2]+vertices[i+3])*.5f,tip)<.012f) return true;
+                return false;
+            }
+            Assert.IsFalse(DrawnArrow());
             bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
             if (record) Portrait(game.FollowCamera,body,"gale/idle");
             var start=Touch("Ability Q",72).position;
@@ -1334,20 +1349,18 @@ namespace Starfall.Mobile.Tests
             game.Router.Begin(Ability.Q,72,start);
             game.Router.Aim(72,aim);
             game.Advance(.1f);
-            float slack=upper.localScale.z;
-            Assert.IsTrue(arrow.gameObject.activeSelf);
+            var slack=body.localRotation;
+            Assert.IsTrue(DrawnArrow());
             for (int i=0;i<14;i++) game.Advance(.1f);
             Assert.AreEqual(1,p.Charge);
-            Assert.Greater(upper.localScale.z,slack);
-            Assert.Less(Vector3.Distance(arrow.position,hand.position),.001f);
-            foreach(var line in new[]{upper,lower})
-                Assert.Less(Vector3.Distance(arrow.position,line.TransformPoint(Vector3.forward)),.001f);
+            Assert.Greater(Quaternion.Angle(slack,body.localRotation),2);
+            Assert.IsTrue(DrawnArrow(),"Full draw must track the painted grip");
             Assert.Greater(mesh.vertexCount,0);
             if (record) Portrait(game.FollowCamera,body,"gale/draw");
             game.Router.Release(72,aim);
             game.Advance(.1f);
             game.Advance(.05f);
-            Assert.IsFalse(arrow.gameObject.activeSelf);
+            Assert.IsFalse(DrawnArrow());
             Assert.IsTrue(game.Simulation.Effects.Any(e=>e.Kind==EffectKind.Arrow));
             game.Cast(Ability.E,p.Position+new Vec2(4,0));
             game.Advance(.15f);
@@ -1367,14 +1380,81 @@ namespace Starfall.Mobile.Tests
             Assert.IsFalse(root.gameObject.activeSelf);
             for (int i=0;i<70;i++) game.Advance(.1f);
             Assert.IsTrue(root.gameObject.activeSelf);
-            Assert.IsFalse(arrow.gameObject.activeSelf);
+            Assert.IsFalse(DrawnArrow());
             Assert.IsNull(GameObject.Find("Next arrow"));
+        }
+
+        [UnityTest] public IEnumerator HeroTurnsOnItsFeetAndReboundsFromAStrike()
+        {
+            game.enabled=false;
+            var match=game.Simulation;
+            var cam=game.FollowCamera;
+            bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
+            using var art=new ArenaArt(game.Garden,game.UnitSprites);
+            var stage=new GameObject("Movement samples").transform;
+            try
+            {
+                var hero=art.CreateHero(Team.Blue,stage);
+                var body=hero.Root.Find("Body");
+                var skin=body.GetComponent<Renderer>();
+                var rt=record ? RenderTexture.GetTemporary(480,360,24) : null;
+                var position=cam.transform.position;
+                float size=cam.orthographicSize,aspect=cam.aspect;
+                try
+                {
+                    if (record)
+                    {
+                        cam.targetTexture=rt;
+                        cam.orthographicSize=1.95f;
+                        cam.aspect=4f/3;
+                        cam.transform.position=cam.transform.up*.87f-cam.transform.forward*32;
+                        var ring=Object.Instantiate(GameObject.Find("Blue foot glow"),stage);
+                        ring.transform.localPosition=Vector3.zero;
+                    }
+                    for (int i=0;i<90;i++)
+                    {
+                        var direction=i<12 || i>=44 ? Vector3.zero : i<28 ? Vector3.left : Vector3.right;
+                        if (i==46) hero.Attack(Vector3.left);
+                        if (i==65) hero.Hit();
+                        hero.Animate(match.Player,direction,Vector3.zero,1f/60,match.Effects);
+                        if (i<12) Assert.That(body.localScale.y,Is.InRange(1,1.03f));
+                        if (i==23 || i==40)
+                        {
+                            Assert.AreEqual(Mathf.Sign(direction.x),Mathf.Sign(body.localScale.x));
+                            Assert.That(Quaternion.Angle(body.rotation,cam.transform.rotation),Is.InRange(4f,6.1f));
+                        }
+                        if (i==49)
+                        {
+                            Assert.Less(body.localPosition.x,-.18f);
+                            Assert.Less(body.localScale.x,-1);
+                        }
+                        if (i==64) Assert.Less(body.localPosition.magnitude,.001f);
+                        if (i==65) Assert.IsTrue(skin.HasPropertyBlock());
+                        Assert.AreEqual(Vector3.zero,hero.Root.position);
+                        if (record) Save(cam,rt,"unit-review/motion/"+i.ToString("D3"));
+                    }
+                    Assert.IsFalse(skin.HasPropertyBlock());
+                }
+                finally
+                {
+                    if (record)
+                    {
+                        cam.targetTexture=null;
+                        cam.transform.position=position;
+                        cam.orthographicSize=size;
+                        cam.aspect=aspect;
+                        RenderTexture.ReleaseTemporary(rt);
+                    }
+                }
+            }
+            finally { Object.Destroy(stage.gameObject); }
+            yield return null;
         }
 
         [UnityTest] public IEnumerator HeroPortraitsReuseBattleMeshes()
         {
             bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
-            var art=new ArenaArt(game.Garden,game.Units,game.EnemyUnits);
+            using var art=new ArenaArt(game.Garden,game.UnitSprites);
             var stage=new GameObject("Hero portraits").transform;
             try
             {
@@ -1385,7 +1465,12 @@ namespace Starfall.Mobile.Tests
                     var parts=first.Root.GetComponentsInChildren<MeshFilter>(true);
                     var copies=second.Root.GetComponentsInChildren<MeshFilter>(true);
                     Assert.AreEqual(parts.Length,copies.Length,name);
-                    var surface = hero.Team == Team.Red ? game.EnemyUnits : game.Units;
+                    var surface = first.Root.Find("Body").GetComponent<Renderer>().sharedMaterial;
+                    Assert.AreEqual(2,parts.Length,name);
+                    Assert.AreSame(game.UnitSprites.shader,surface.shader);
+                    string file = hero.Team == Team.Red ? "flamehorn" : name.ToLowerInvariant();
+                    Assert.AreSame(Resources.Load<Texture2D>("UnitSprites/hero_"+file),surface.mainTexture,name);
+                    Assert.AreSame(surface,second.Root.Find("Body").GetComponent<Renderer>().sharedMaterial,name);
                     foreach(var part in parts)
                     {
                         var expected = part.transform == first.Root ? Resources.Load<Material>("UnitFootRings") : surface;
@@ -1395,8 +1480,8 @@ namespace Starfall.Mobile.Tests
                     CollectionAssert.AreEqual(parts.Select(p=>p.sharedMesh),copies.Select(p=>p.sharedMesh),name);
                     Assert.IsTrue(first.Animate(hero,Vector3.zero,Vector3.zero,0,match.Effects));
                     var body=first.Root.Find("Body");
-                    Color32 ink=surface.GetColor(hero.Team==Team.Red ? "_OutlineWarmColor" : "_OutlineColor");
-                    Portrait(game.FollowCamera,body,record ? "heroes/"+name : null,2,ink);
+                    Assert.AreEqual(4,body.GetComponent<MeshFilter>().sharedMesh.vertexCount);
+                    Portrait(game.FollowCamera,body,record ? "heroes/"+name : null,2);
                     first.Hit();
                     first.Animate(hero,Vector3.zero,Vector3.zero,1f/60,match.Effects);
                     var flash=new MaterialPropertyBlock();
@@ -1419,7 +1504,7 @@ namespace Starfall.Mobile.Tests
             yield return null;
         }
 
-        static void Portrait(Camera cam,Transform body,string path,float halfHeight=1.82f,Color32? outline=null)
+        static void Portrait(Camera cam,Transform body,string path,float halfHeight=1.82f)
         {
             // Capture the actual posed meshes without the arena, shadow or HUD.
             var parts=body.GetComponentsInChildren<MeshRenderer>(true);
@@ -1439,20 +1524,17 @@ namespace Starfall.Mobile.Tests
                 cam.orthographicSize=halfHeight;
                 cam.clearFlags=CameraClearFlags.SolidColor;
                 cam.backgroundColor=Color.magenta;
-                cam.transform.position=body.parent.position+Vector3.up*.94f-cam.transform.forward*32;
+                cam.transform.position=body.parent.position+cam.transform.up*.98f-cam.transform.forward*32;
                 var shot=Capture(cam,rt);
                 try
                 {
-                    if (outline.HasValue)
-                    {
-                        // Two untagged passes can compile cleanly but render only the dark hull.
-                        var pixels=shot.GetPixels32();
-                        int lit=pixels.Count(c=>c.g>100);
-                        Assert.Greater(lit,pixels.Length/100,body.parent.name+" missing lit surface");
-                        var edge=outline.Value;
-                        int ink=pixels.Count(c=>Mathf.Abs(c.r-edge.r)<=1 && Mathf.Abs(c.g-edge.g)<=1 && Mathf.Abs(c.b-edge.b)<=1);
-                        Assert.Greater(ink,20,body.parent.name+" missing outline");
-                    }
+                    var pixels=shot.GetPixels32();
+                    int painted=pixels.Count(c=>c.g>45);
+                    Assert.Greater(painted,pixels.Length/100,body.parent.name+" missing painting");
+                    Assert.Less(painted,pixels.Length/2,body.parent.name+" missing transparency");
+                    Assert.IsTrue(pixels.Any(c=>c.g>140 && c.r+c.b>150),body.parent.name+" missing highlights");
+                    Assert.IsTrue(pixels.Any(c=>c.r<100 && c.g<100 && c.b<155),body.parent.name+" missing dark contour");
+                    Assert.Greater(pixels.Count(c=>c.r>248 && c.b>248 && c.g<4),pixels.Length/2);
                     if (path!=null) WriteFrame(shot,path);
                 }
                 finally { Object.Destroy(shot); }
@@ -1488,7 +1570,9 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(bot.MaxHp,bot.Hp);
             Assert.AreEqual(0,hero.Energy);
             game.Advance(1f/60);
-            Assert.IsNotNull(GameObject.Find("Nocked arrow"),"A parried shot still leaves the bow");
+            var body=GameObject.Find("Blue Hero").transform.Find("Body");
+            Assert.Greater(body.localPosition.magnitude,.09f,"A parried shot still starts the shooting pose");
+            Assert.Greater(GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh.vertexCount,0);
         }
 
         [UnityTest] public IEnumerator GaleDisplaysEmpoweredShotUntilTheNextAttack()
@@ -1517,15 +1601,19 @@ namespace Starfall.Mobile.Tests
             Assert.IsNull(GameObject.Find("Next arrow"));
             Assert.IsFalse(boost.gameObject.activeInHierarchy);
             Assert.IsTrue(m.Effects.Any(e=>e.Owner==hero && e.Kind==EffectKind.Shot));
-            var arrow=GameObject.Find("Blue Hero").transform.Find("Body/Recurve bow/Nocked arrow");
-            Assert.IsTrue(arrow.gameObject.activeSelf);
+            var body=GameObject.Find("Blue Hero").transform.Find("Body");
+            Assert.Greater(body.localPosition.magnitude,.08f);
+            float previous=1;
             float afterFirst=boss.Hp;
             for(int i=0;i<7;i++)
             {
                 game.Advance(1f/30);
-                Assert.IsFalse(arrow.gameObject.activeSelf,"The second impact must not restart the draw");
+                float reach=body.localPosition.magnitude;
+                Assert.LessOrEqual(reach,previous+.001f,"The second impact must not restart the draw");
+                previous=reach;
             }
             Assert.Less(boss.Hp,afterFirst);
+            Assert.Less(previous,.055f);
         }
 
         [UnityTest] public IEnumerator GaleOverlappingVolleysFreezeAndClearOnRestart()

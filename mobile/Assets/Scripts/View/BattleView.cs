@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace Starfall.Mobile.View
 {
     // One presenter per live unit. Reuse minion meshes and UI across successive waves.
-    public sealed class BattleView
+    public sealed class BattleView : System.IDisposable
     {
         sealed class Actor
         {
@@ -17,7 +17,9 @@ namespace Starfall.Mobile.View
             public HeroMotion Motion;
             public UnitLabel Label;
             public float Flash;
-            public float Swing, Facing;
+            public SpritePose Sprite;
+            public Vector3 AttackDirection;
+            public float Swing, Death, Stride;
             public int Frame;
         }
         readonly MatchDriver driver;
@@ -44,7 +46,7 @@ namespace Starfall.Mobile.View
             driver = owner;
             camera = owner.FollowCamera;
             world = new GameObject("Battle World").transform;
-            art = new ArenaArt(owner.Garden, owner.Units, owner.EnemyUnits);
+            art = new ArenaArt(owner.Garden,owner.UnitSprites);
             art.CreateMap(world);
             numbers = new DamageNumbers(owner.Hud);
             hero = art.FootDecal(ArenaArt.FootTile.Blue,world,"Blue foot glow");
@@ -63,6 +65,8 @@ namespace Starfall.Mobile.View
             dashArrow.transform.position = -camera.transform.forward*2;
         }
 
+        public void Dispose() => art.Dispose();
+
         Actor Spawn(Unit unit)
         {
             if (unit is MobileHero heroUnit)
@@ -72,7 +76,10 @@ namespace Starfall.Mobile.View
             }
             if (reserves.TryGetValue((unit.Kind,unit.Team),out var pool) && pool.Count>0) return pool.Pop();
             var model = art.CreateModel(unit.Kind,unit.Team,world);
-            return new Actor { Model = model, Skin = model.GetComponent<Renderer>(), Label = new UnitLabel(unit,driver.Hud) };
+            var actor = new Actor { Model = model, Label = new UnitLabel(unit,driver.Hud) };
+            if (unit is SummonedUnit) actor.Skin = model.GetComponent<Renderer>();
+            else actor.Sprite = new SpritePose(model.Find("Body"),unit.Team);
+            return actor;
         }
 
         public void Render(float dt)
@@ -130,6 +137,11 @@ namespace Starfall.Mobile.View
                         ? At(driver.Router.Destination()-player.Position) : Vector3.zero;
                     visible = actor.Motion.Animate(champion,movement,aiming,dt,match.Effects);
                 }
+                else if (actor.Sprite != null)
+                {
+                    if (!u.IsAlive) visible = !u.Structure && Fall(actor,dt);
+                    else if (dt > 0) AnimateUnit(actor,u,delta,dt);
+                }
                 else if (u.IsAlive)
                 {
                     if (actor.Flash > 0)
@@ -143,16 +155,6 @@ namespace Starfall.Mobile.View
                         t.localScale = new Vector3(summon.HalfLength,1,1);
                         t.localRotation = Quaternion.Euler(0,-Mathf.Atan2(summon.Axis.Y,summon.Axis.X)*Mathf.Rad2Deg,0);
                     }
-                    else if (!u.Structure)
-                    {
-                        bool moving = delta.sqrMagnitude > .001f;
-                        if (moving) actor.Facing = Mathf.Lerp(actor.Facing,-delta.normalized.x*27,1-Mathf.Exp(-18*dt));
-                        actor.Swing = Mathf.MoveTowards(actor.Swing,0,dt*4.8f);
-                        float step = Mathf.Sin(match.Time*15+i*2.7f);
-                        float beat = (moving ? Mathf.Abs(step)*.091f : step*.018f) - actor.Flash*.68f + actor.Swing*.14f;
-                        t.localScale = new Vector3(1-beat*.35f,1+beat,1-beat*.35f);
-                        t.localRotation = Quaternion.Euler(0,actor.Facing+(moving ? 7*step : 0)+actor.Swing*24,0);
-                    }
                 }
                 if (t.gameObject.activeSelf != visible) t.gameObject.SetActive(visible);
                 actor.Label.Draw(u,t.position,camera,driver.Hud.World.rect.size,player,match.Bot);
@@ -164,10 +166,15 @@ namespace Starfall.Mobile.View
                 foreach(var u in stale)
                 {
                     var a = actors[u];
-                    a.Model.gameObject.SetActive(false);
                     a.Label.Hide();
-                    a.Flash = a.Swing = a.Facing = 0;
-                    a.Skin.SetPropertyBlock(null);
+                    // Minions leave Core on the killing tick. Keep the outgoing view only
+                    // until its fade finishes, then return the clean actor to its wave pool.
+                    if (a.Sprite != null && Fall(a,dt)) continue;
+                    a.Model.gameObject.SetActive(false);
+                    a.Flash = a.Swing = a.Death = a.Stride = 0;
+                    a.AttackDirection = Vector3.zero;
+                    a.Sprite?.Reset();
+                    if (a.Skin) a.Skin.SetPropertyBlock(null);
                     var key=(u.Kind,u.Team);
                     if (!reserves.TryGetValue(key,out var pool)) reserves.Add(key,pool=new Stack<Actor>());
                     pool.Push(a);
@@ -176,6 +183,41 @@ namespace Starfall.Mobile.View
             }
             numbers.Tick(camera,driver.Hud.World.rect.size,dt);
             Rings(player);
+        }
+
+        static bool Fall(Actor actor,float dt)
+        {
+            if (actor.Death >= 1) return false;
+            actor.Death = Mathf.Min(1,actor.Death+dt/.32f);
+            float scale = Mathf.SmoothStep(1,0,actor.Death);
+            actor.Sprite.Set(Vector3.zero,Vector3.zero,actor.Death*18,scale,scale);
+            actor.Sprite.Shade(actor.Flash*5,scale);
+            actor.Flash = Mathf.Max(0,actor.Flash-dt);
+            return actor.Death < 1;
+        }
+
+        void AnimateUnit(Actor actor,Unit unit,Vector3 delta,float dt)
+        {
+            var sprite = actor.Sprite;
+            if (actor.Death > 0)
+            {
+                actor.Death = actor.Flash = actor.Swing = 0;
+                sprite.Reset();
+            }
+            sprite.Shade(actor.Flash*5);
+            actor.Flash = Mathf.Max(0,actor.Flash-dt);
+            if (unit.Structure) return;
+
+            bool moving = delta.sqrMagnitude > .0001f && delta.sqrMagnitude < 2;
+            if (moving) actor.Stride += dt*14;
+            float step = moving ? Mathf.Abs(Mathf.Sin(actor.Stride)) : 0;
+            float swing = Mathf.Sin(actor.Swing*Mathf.PI*.76f);
+            var direction = swing > 0 ? actor.AttackDirection : moving ? delta.normalized : Vector3.zero;
+            float stretch = moving ? step*.04f : .015f+.015f*Mathf.Sin(riverTime*4+unit.Home.X);
+            var offset = SpritePose.Project(actor.AttackDirection)*(.14f*swing) + Vector3.up*(step*.061f);
+            sprite.Set(direction,offset,(moving ? 4+step*2 : 0)+swing*4,
+                1-stretch*.4f+swing*.065f,1+stretch+swing*.08f);
+            actor.Swing = Mathf.MoveTowards(actor.Swing,0,dt*4.8f);
         }
 
         internal HeroMotion MotionOf(MobileHero hero) => actors[hero].Motion;
@@ -234,7 +276,10 @@ namespace Starfall.Mobile.View
                     actors[attacker].Motion.Attack(At(victim.Position-attacker.Position));
             }
             else if (hit.Source == DamageSource.Attack && !attacker.Structure && actors.TryGetValue(attacker,out var striker))
+            {
                 striker.Swing = 1;
+                striker.AttackDirection = At(victim.Position-attacker.Position).normalized;
+            }
             if (actors.TryGetValue(victim,out var actor) && hit.Damage > 0)
             {
                 if (actor.Motion != null) actor.Motion.Hit();

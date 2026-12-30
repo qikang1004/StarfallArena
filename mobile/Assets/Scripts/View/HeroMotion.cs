@@ -3,37 +3,83 @@ using UnityEngine;
 
 namespace Starfall.Mobile.View
 {
+    // Pose only the painting. Neither the ground contact nor the hit-test root moves with it.
+    internal sealed class SpritePose
+    {
+        static readonly int FlashId = Shader.PropertyToID("_Flash");
+        static readonly int TintId = Shader.PropertyToID("_Tint");
+        readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+        readonly Renderer skin;
+        readonly float artworkSign;
+        readonly float initialFacing;
+        float facing;
+        bool tinted;
+        public Transform Body { get; }
+
+        public SpritePose(Transform body, Team team)
+        {
+            Body = body;
+            skin = body.GetComponent<Renderer>();
+            initialFacing = facing = team == Team.Blue ? 1 : -1;
+            artworkSign = body.localScale.x * facing;
+        }
+
+        public void Reset()
+        {
+            facing = initialFacing;
+            Shade(0);
+        }
+
+        public void Shade(float flash, float opacity = 1, bool empowered = false)
+        {
+            if (flash <= 0 && opacity >= 1 && !empowered)
+            {
+                if (tinted) skin.SetPropertyBlock(null);
+                tinted = false;
+                return;
+            }
+            properties.SetFloat(FlashId,Mathf.Clamp01(flash));
+            properties.SetColor(TintId,empowered ? new Color(1,.96f,.83f,opacity) : new Color(1,1,1,opacity));
+            skin.SetPropertyBlock(properties);
+            tinted = true;
+        }
+
+        public void Set(Vector3 direction, Vector3 offset, float lean, float width, float height, float roll = 0)
+        {
+            if (Mathf.Abs(direction.x) > .01f) facing = Mathf.Sign(direction.x);
+            var rotation = Quaternion.AngleAxis(-facing*(lean+roll),Vector3.forward);
+            if (roll != 0)
+            {
+                var pivot = Vector3.up*1.03f;
+                offset += pivot-rotation*pivot;
+            }
+            Body.localRotation = ArenaArt.CameraPlane*rotation;
+            Body.localPosition = ArenaArt.CameraPlane*offset;
+            Body.localScale = new Vector3(artworkSign*facing*width,height,1);
+        }
+
+        // Orthographic projection of a ground vector into the local plane of the painting.
+        public static Vector3 Project(Vector3 direction) => new Vector3(direction.x,direction.z*.819152f,0);
+    }
+
     public sealed class HeroMotion
     {
         public Transform Root { get; }
         public Vector3 BowGrip => gale?.BowGrip ?? Root.position;
         public Vector3 ArrowTip => gale?.ArrowTip ?? Root.position;
         readonly GaleRig gale;
-        readonly Transform body, head, eyes, crest, leftArm, rightArm, leftFoot, rightFoot;
-        readonly Renderer[] skins;
-        readonly MaterialPropertyBlock flash = new MaterialPropertyBlock();
-        static readonly int FlashId = Shader.PropertyToID("_Flash");
+        readonly SpritePose pose;
         Ability? skill;
-        Vector3 aim;
-        float clock, stride, running, yaw, action, duration, recoil, death, spawn, ready;
+        Vector3 aim, lastMove;
+        float clock, stride, running, action, duration, recoil, death, spawn, moving;
         bool dead, initialized;
 
-        internal HeroMotion(Transform root, Transform body, Transform head, Transform eyes, Transform crest,
-            Transform leftArm, Transform rightArm, Transform leftFoot, Transform rightFoot, bool red, GaleRig gale = null)
+        internal HeroMotion(Transform root, Transform body, Team team, HeroId id)
         {
             Root = root;
-            this.body = body;
-            this.head = head;
-            this.eyes = eyes;
-            this.crest = crest;
-            this.leftArm = leftArm;
-            this.rightArm = rightArm;
-            this.leftFoot = leftFoot;
-            this.rightFoot = rightFoot;
-            this.gale = gale;
-            skins = body.GetComponentsInChildren<Renderer>();
-            clock = red ? 1.4f : 0;
-            yaw = red ? 10 : -10;
+            pose = new SpritePose(body,team);
+            if (id == HeroId.Gale) gale = new GaleRig(body);
+            clock = team == Team.Red ? 1.4f : 0;
         }
 
         public void Cast(Ability ability, Vector3 direction)
@@ -48,7 +94,6 @@ namespace Starfall.Mobile.View
 
         public void Attack(Vector3 direction)
         {
-            // Gale can shoot immediately after marking. Charging and rolling already block firing in Core.
             if (gale == null && skill.HasValue && action > 0) return;
             skill = null;
             aim = direction.normalized;
@@ -66,108 +111,80 @@ namespace Starfall.Mobile.View
             if (dead != fallen)
             {
                 dead = fallen;
-                death = action = running = ready = 0;
+                death = action = running = moving = recoil = stride = 0;
+                aim = lastMove = Vector3.zero;
+                skill = null;
                 spawn = dead ? 0 : .4f;
+                pose.Reset();
             }
-            if (dead && death >= 1) return false;
-            if (dead) death = Mathf.Min(1,death + dt / .55f);
-            if (recoil > 0)
+            if (dead)
             {
-                recoil = Mathf.Max(0,recoil - dt);
-                flash.SetFloat(FlashId,recoil * 3.5f);
-                foreach (var skin in skins) skin.SetPropertyBlock(recoil > 0 ? flash : null);
+                if (death >= 1) return false;
+                death = Mathf.Min(1,death + dt/.55f);
+                float remaining = Mathf.SmoothStep(1,0,death);
+                pose.Set(Vector3.zero,Vector3.up*(.22f*Mathf.Sin(death*Mathf.PI)),death*28,remaining,remaining);
+                pose.Shade(0,remaining);
+                return death < 1;
             }
             clock += dt;
-            float hurt = recoil / .16f;
-            bool rolling = hero.Rolling;
-            float gait = gale == null ? 1 : gale.Gait(Root.position,dt,hero.MoveSpeed);
-            running = Mathf.MoveTowards(running,!dead && !rolling && movement.sqrMagnitude > .01f ? gait : 0,dt*12);
-            stride += dt * (gale == null ? running : Mathf.Sqrt(running)) * (12 + hero.MoveSpeed);
-            float swing = Mathf.Sin(stride) * running;
-            float breath = Mathf.Sin(clock * 3.8f);
-            float progress = action > 0 ? 1 - action / duration : 1;
-            float pose = Mathf.SmoothStep(1,0,Mathf.InverseLerp(.24f,1,progress)) *
-                Mathf.Lerp(.55f,1,Mathf.Clamp01(progress * 6));
-            float cast = skill == Ability.Q ? pose : 0;
-            float punch = skill == null ? pose : 0;
-            bool mobileE = hero.Skill(Ability.E).Mobility;
-            float dash = skill == Ability.E && mobileE ? pose : 0;
-            float guard = hero.ParryTime>0 ? 1 : skill == Ability.W ? pose : 0;
-            float summon = skill == Ability.R || skill == Ability.E && !mobileE ? pose : 0;
-            float lift = summon * Mathf.Sin(progress * Mathf.PI);
-            float leap = 0, slash = 0, hunt = 0;
-            if (!dead)
-                for(int i=0;i<effects.Count;i++)
+            // A 30 Hz opponent can be stationary between two rendered steps.
+            if (movement.sqrMagnitude > .01f)
+            {
+                moving = .04f;
+                lastMove = movement;
+            }
+            else moving = Mathf.Max(0,moving-dt);
+            running = Mathf.MoveTowards(running,moving > 0 && !hero.Rolling ? 1 : 0,dt*12);
+            stride += dt*running*(10+hero.MoveSpeed);
+            float step = Mathf.Abs(Mathf.Sin(stride))*running;
+            float breath = (.015f+.015f*Mathf.Sin(clock*3.8f))*(1-running);
+            float progress = action > 0 ? 1-action/duration : 1;
+            float strike = Mathf.SmoothStep(1,0,Mathf.InverseLerp(.18f,1,progress)) *
+                Mathf.Lerp(.55f,1,Mathf.Clamp01(progress*6));
+            float lift = 0, crouch = 0;
+            for (int i=0;i<effects.Count;i++)
+            {
+                var e = effects[i];
+                if (e.Owner != hero || e.Finished) continue;
+                switch (e.Kind)
                 {
-                    var e=effects[i];
-                    if(e.Owner!=hero || e.Finished) continue;
-                    switch(e.Kind)
-                    {
-                        case EffectKind.Quake:
-                            leap=Mathf.Sin(Mathf.PI*e.Age/e.Duration);
-                            break;
-                        case EffectKind.Slash:
-                            slash=Mathf.Sin(Mathf.PI*e.Age/.34f);
-                            aim=new Vector3(hero.LastDirection.X,0,hero.LastDirection.Y);
-                            break;
-                        case EffectKind.Hunt:
-                            hunt=e.Age/e.Duration;
-                            break;
-                    }
+                    case EffectKind.Quake: lift = 1.52f*Mathf.Sin(Mathf.PI*e.Age/e.Duration); break;
+                    case EffectKind.Hunt: crouch = .21f*e.Age/e.Duration; break;
+                    case EffectKind.Slash:
+                        aim = new Vector3(hero.LastDirection.X,0,hero.LastDirection.Y);
+                        strike = Mathf.Max(strike,Mathf.Sin(Mathf.PI*e.Age/.34f));
+                        break;
                 }
-            bool aimingSkill = aiming.sqrMagnitude > .01f && !dead;
-            ready = Mathf.MoveTowards(ready,aimingSkill ? 1 : 0,dt*13);
-            Vector3 facing = aimingSkill ? aiming.normalized : (pose > 0 || slash!=0) && aim.sqrMagnitude > .01f ? aim : movement;
-            if (gale != null && hero.Charging && !aimingSkill)
-            {
-                var aimAt = hero.CanHit(hero.Target) ? (hero.Target.Position-hero.Position).Normalized : hero.LastDirection;
-                facing = new Vector3(aimAt.X,0,aimAt.Y);
             }
-            float turn = facing.sqrMagnitude > .01f ? -facing.x * 54 : Mathf.Sign(yaw)*10;
-            yaw = Mathf.Lerp(yaw,turn,1-Mathf.Exp(-dt*(pose > 0 ? 30 : 16)));
-            float lean = (punch * 16 + cast * 22 - guard * 6 + dash * 31 + slash * 21 + hunt * 13) * (aim.x >= 0 ? -1 : 1);
-            float jump = spawn / .4f;
-            float bounce = Mathf.Sin(jump * Mathf.PI);
-            float squash = .02f * breath + .055f * Mathf.Abs(swing) - .15f * hurt - .15f * dash + .1f * lift - .21f*hunt;
-            float scale = (1-Mathf.SmoothStep(0,1,death)) * (1-.74f*jump*jump+.2f*bounce);
-            body.localScale = new Vector3(1-squash*.42f,1+squash,1-squash*.42f) * scale;
-            body.localPosition = new Vector3(.045f*swing,.1f*Mathf.Abs(swing)+.45f*lift+.18f*dash+
-                .34f*bounce+.52f*Mathf.Sin(death*Mathf.PI)+1.52f*leap,-.08f*cast);
-            body.localRotation = Quaternion.Euler(-7*running-10*dash+12*hurt-20*hunt,yaw+31*slash,lean+5*swing+death*91);
-            if (rolling)
+            var facing = strike > 0 && aim.sqrMagnitude > .01f ? aim : running > 0 ? lastMove : Vector3.zero;
+            if (aiming.sqrMagnitude > .01f) facing = aiming.normalized;
+            else if (hero.Charging)
             {
-                // Roll around the waist, preserving the authoritative root and its ground shadow.
-                float fraction = hero.RollProgress;
-                var axis=Vector3.Cross(Vector3.up,aim);
-                var roll=Quaternion.AngleAxis(360*Mathf.SmoothStep(0,1,fraction),axis);
-                var waist=Vector3.up*1.1f;
-                body.localPosition += waist-roll*waist+Vector3.up*(.24f*Mathf.Sin(fraction*Mathf.PI));
-                body.localRotation=roll*body.localRotation;
+                var target = hero.CanHit(hero.Target) ? (hero.Target.Position-hero.Position).Normalized : hero.LastDirection;
+                facing = new Vector3(target.X,0,target.Y);
             }
-            head.localRotation = Quaternion.Euler(43+2.7f*breath+8*running-9*hurt+8*summon+9*facing.z,
-                -yaw*.56f,-lean*.49f-4*swing+2*Mathf.Sin(clock*2));
-            float blink = Mathf.Clamp01(Mathf.Abs(clock % 3.6f - 3.42f) / .088f);
-            eyes.localScale = new Vector3(1,Mathf.Max(.08f,blink*(1-.58f*hurt)*(1-death)),1);
-            crest.localRotation = Quaternion.Euler(-running*19+7*breath,0,9*breath+14*swing-lean*.65f-22*hurt);
-            if (gale != null)
+            recoil = Mathf.Max(0,recoil-dt);
+            float hurt = recoil/.16f;
+            float draw = hero.Charging ? hero.Charge : 0;
+            float jump = spawn/.4f, bounce = Mathf.Sin(jump*Mathf.PI);
+            float scale = (1-.74f*jump*jump+.2f*bounce)*(1+.065f*strike);
+            float stretch = breath + step*.035f - hurt*.12f - crouch - draw*.05f
+                + .055f*strike*Mathf.Sin(progress*2*Mathf.PI);
+            float lean = (4+step*2)*running + 5*strike - 5*hurt - 4*draw;
+            var offset = SpritePose.Project(aim)*(.215f*strike);
+            offset.y += .085f*step + lift + .29f*bounce;
+            float roll = 0;
+            if (hero.Rolling)
             {
-                var direction = facing.sqrMagnitude>.001f ? facing.normalized : Vector3.right;
-                gale.Pose(hero,leftArm,rightArm,direction,breath,swing,guard,lift,punch+cast,ready,progress,rolling);
+                roll = 360*Mathf.SmoothStep(0,1,hero.RollProgress);
+                offset.y += .24f*Mathf.Sin(hero.RollProgress*Mathf.PI);
             }
-            else
-            {
-                float open = 7 + 6*breath + 54*guard + 91*summon + 19*dash+30*ready;
-                float reach = 54*punch + 70*cast;
-                float left = aim.x < 0 ? reach : 0;
-                float right = aim.x < 0 ? 0 : reach;
-                leftArm.localRotation = Quaternion.Euler(41*swing-42*dash+left,0,-open-left*.56f);
-                rightArm.localRotation = Quaternion.Euler(-41*swing-42*dash+right,57*slash,open+right*.56f+39*slash);
-            }
-            leftFoot.localRotation = Quaternion.Euler(-44*swing-28*dash-18*lift,0,-8*guard);
-            rightFoot.localRotation = Quaternion.Euler(44*swing-36*dash+25*lift,0,8*guard);
+            pose.Set(facing,offset,lean,scale*(1-stretch*.42f),scale*(1+stretch),roll);
+            pose.Shade(.83f*hurt,empowered:gale != null && (hero.DoubleShotTime > 0 || hero.Energy >= hero.MaxEnergy));
+            gale?.Pose(facing,draw);
             action = Mathf.Max(0,action-dt);
             spawn = Mathf.Max(0,spawn-dt);
-            return death < 1;
+            return true;
         }
     }
 }

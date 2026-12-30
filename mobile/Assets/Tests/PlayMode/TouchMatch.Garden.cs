@@ -61,6 +61,30 @@ namespace Starfall.Mobile.Tests
 #endif
                         Save(cam,rt,"unit-review/battle-"+rt.width);
                         game.Router.Cancel();
+                        var position = cam.transform.position;
+                        float zoom = cam.orthographicSize;
+                        hud.enabled = false;
+                        try
+                        {
+                            cam.orthographicSize = 5.6f;
+                            foreach (var team in new[] { Team.Blue, Team.Red })
+                            {
+                                var core = game.Simulation.Units.Single(u => u.Team == team && u.Kind == UnitKind.Base);
+                                var tower = game.Simulation.Units.Single(u => u.Team == team && u.Kind == UnitKind.Tower && u.Position.Y == 0);
+                                cam.transform.position = new Vector3((core.Position.X+tower.Position.X)*.5f,0,.7f) - cam.transform.forward*32;
+                                Save(cam,rt,$"unit-review/base-{team}-{rt.width}");
+                            }
+                            cam.transform.position = new Vector3(0,0,8) - cam.transform.forward*32;
+                            Save(cam,rt,"unit-review/river-"+rt.width);
+                            cam.transform.position = -cam.transform.forward*32;
+                            Save(cam,rt,"unit-review/bridge-"+rt.width);
+                        }
+                        finally
+                        {
+                            hud.enabled = true;
+                            cam.transform.position = position;
+                            cam.orthographicSize = zoom;
+                        }
                     }
                     finally
                     {
@@ -202,28 +226,147 @@ namespace Starfall.Mobile.Tests
             yield return null;
         }
 
-        [UnityTest] public IEnumerator LaneAndCampModelsHaveLitFacesAndInk()
+        [UnityTest] public IEnumerator UnitsAndBuildingsRenderTheirTransparentPaintings()
         {
-            var art = new ArenaArt(game.Garden,game.Units,game.EnemyUnits);
+            using var art = new ArenaArt(game.Garden,game.UnitSprites);
             var stage = new GameObject("Unit portraits").transform;
             bool record = System.Environment.GetEnvironmentVariable("STARFALL_RECORD") == "1";
             try
             {
-                void Check(UnitKind kind, Team team)
+                void Check(UnitKind kind, Team team, string texture)
                 {
                     var model = art.CreateModel(kind,team,stage);
-                    model.Find(kind+" shadow").gameObject.SetActive(false);
-                    var surface = model.GetComponent<MeshRenderer>().sharedMaterial;
-                    Color32 ink = surface.GetColor(team==Team.Red ? "_OutlineWarmColor" : "_OutlineColor");
-                    Portrait(game.FollowCamera,model,record ? $"unit-review/{team}-{kind}" : null,
-                        kind == UnitKind.Boss ? 2.6f : 2,ink);
+                    var body = model.Find("Body");
+                    var surface = body.GetComponent<MeshRenderer>().sharedMaterial;
+                    Assert.AreSame(game.UnitSprites.shader,surface.shader);
+                    Assert.AreSame(Resources.Load<Texture2D>("UnitSprites/"+texture),surface.mainTexture);
+                    Assert.AreEqual(4,body.GetComponent<MeshFilter>().sharedMesh.vertexCount);
+                    Assert.Less(Quaternion.Angle(game.FollowCamera.transform.rotation,body.rotation),.1f);
+                    var other = art.CreateModel(kind,team,stage).Find("Body");
+                    Assert.AreSame(surface,other.GetComponent<Renderer>().sharedMaterial);
+                    Assert.AreSame(body.GetComponent<MeshFilter>().sharedMesh,other.GetComponent<MeshFilter>().sharedMesh);
+                    Portrait(game.FollowCamera,body,record ? $"unit-review/{team}-{kind}" : null,2.2f);
                 }
-                Check(UnitKind.Minion,Team.Blue);
-                Check(UnitKind.Minion,Team.Red);
-                Check(UnitKind.Monster,Team.Neutral);
-                Check(UnitKind.Boss,Team.Neutral);
+                foreach (var team in new[] { Team.Blue, Team.Red })
+                {
+                    var suffix = team == Team.Red ? "_red" : "_blue";
+                    Check(UnitKind.Minion,team,"minion"+suffix);
+                    Check(UnitKind.Tower,team,"tower"+suffix);
+                    Check(UnitKind.Base,team,"core"+suffix);
+                }
+                Check(UnitKind.Monster,Team.Neutral,"creep_mushroom");
+                Check(UnitKind.Boss,Team.Neutral,"creep_mushroom");
             }
             finally { Object.Destroy(stage.gameObject); }
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator BillboardsRespectFootDepthAndScenery()
+        {
+            game.enabled = false;
+            using var art = new ArenaArt(game.Garden,game.UnitSprites);
+            var stage = new GameObject("Billboard test").transform;
+            var rt = RenderTexture.GetTemporary(320,320,24);
+            var cam = new GameObject("Billboard camera").AddComponent<Camera>();
+            cam.transform.SetParent(stage,false);
+            cam.enabled = false;
+            cam.cullingMask = 1<<30;
+            cam.orthographic = true;
+            cam.orthographicSize = 1.75f;
+            cam.aspect = 1;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.black;
+            cam.targetTexture = rt;
+            cam.transform.rotation = game.FollowCamera.transform.rotation;
+            bool record = System.Environment.GetEnvironmentVariable("STARFALL_RECORD") == "1";
+            Color32[] Read(string name = null)
+            {
+                var shot = Capture(cam,rt);
+                try
+                {
+                    if (record && name != null) WriteFrame(shot,"unit-review/depth/"+name);
+                    return shot.GetPixels32();
+                }
+                finally { Object.Destroy(shot); }
+            }
+            void LookAt(Vector3 foot) => cam.transform.position = foot+cam.transform.up-cam.transform.forward*32;
+            try
+            {
+                var blue = art.CreateHero(Team.Blue,stage);
+                var red = art.CreateHero(Team.Red,stage);
+                var a = blue.Root.Find("Body").GetComponent<Renderer>();
+                var b = red.Root.Find("Body").GetComponent<Renderer>();
+                a.gameObject.layer = b.gameObject.layer = 30;
+                LookAt(Vector3.zero);
+                foreach (int sign in new[] { -1, 1 })
+                {
+                    blue.Root.position = Vector3.forward*(sign*.14f);
+                    red.Root.position = -blue.Root.position;
+                    a.enabled = false;
+                    var redOnly = Read();
+                    a.enabled = true;
+                    b.enabled = false;
+                    var blueOnly = Read();
+                    b.enabled = true;
+                    var both = Read(sign < 0 ? "blue-front" : "red-front");
+                    var front = sign < 0 ? blueOnly : redOnly;
+                    int overlap = 0, match = 0;
+                    for (int i=0;i<both.Length;i++)
+                    {
+                        if (blueOnly[i].g < 60 || redOnly[i].r < 100 ||
+                            Mathf.Abs(blueOnly[i].g-redOnly[i].g) < 50) continue;
+                        overlap++;
+                        if (Mathf.Abs(both[i].g-front[i].g) <= 3) match++;
+                    }
+                    Assert.Greater(overlap,1500);
+                    Assert.Greater(match,overlap*.94f,"Foreground must follow the foot, regardless of spawn order");
+                }
+                b.enabled = false;
+                blue.Root.position = Vector3.zero;
+                var normal = Read("normal");
+                var block = new MaterialPropertyBlock();
+                block.SetFloat("_Flash",1);
+                a.SetPropertyBlock(block);
+                var white = Read("flash");
+                Assert.Greater(white.Count(c=>c.r>249 && c.g>249 && c.b>249),normal.Length/12);
+                Assert.Greater(white.Count(c=>c.r>8 && c.r<245),150,"Missing blended silhouette");
+                Assert.AreEqual(0,white[0].r,"Transparent corner must stay empty");
+                Assert.Greater(white.Average(c=>(int)c.r),normal.Average(c=>(int)c.r)+10);
+
+                // Compare the flashed silhouette against the actual bridge, posts, altar and trees.
+                var scenery = new GameObject("Scenery").transform;
+                scenery.SetParent(stage,false);
+                art.CreateMap(scenery);
+                foreach (Transform part in scenery) part.gameObject.layer = 30;
+                int Hidden(float x, float z, string name)
+                {
+                    blue.Root.position = new Vector3(x,0,z);
+                    LookAt(blue.Root.position);
+                    var shot = Read(name);
+                    int hidden = 0;
+                    for (int i=0;i<shot.Length;i++)
+                        if (white[i].r>250 && shot[i].r<230) hidden++;
+                    return hidden;
+                }
+                Assert.Less(Hidden(0,0,"bridge"),20);
+                Assert.Less(Hidden(0,9,"altar"),20);
+                Assert.Greater(Hidden(2.79f,-1.63f,"post-behind"),400);
+                Assert.Less(Hidden(2.79f,-3.7f,"post-front"),20);
+                // At z=5.95 the unit is in front of the trunk, but behind a solid
+                // shrub at (5.42,5.68). Verify the shrub, then isolate the tree cards.
+                Assert.Greater(Hidden(5.69f,5.95f,"shrub-behind"),500);
+                Assert.Less(Hidden(5.69f,4.53f,"shrub-front"),100);
+                foreach (Transform part in scenery)
+                    if (part.name != "Garden foliage") part.gameObject.SetActive(false);
+                Assert.Greater(Hidden(5.69f,6.7f,"pine-behind"),1000);
+                Assert.Less(Hidden(5.69f,5.95f,"pine-front"),100);
+            }
+            finally
+            {
+                cam.targetTexture = null;
+                RenderTexture.ReleaseTemporary(rt);
+                Object.Destroy(stage.gameObject);
+            }
             yield return null;
         }
 
@@ -231,7 +374,7 @@ namespace Starfall.Mobile.Tests
         {
             var world = GameObject.Find("Battle World").transform;
             var copy = new GameObject("Map cache check");
-            var art = new ArenaArt(game.Garden,game.Units,game.EnemyUnits);
+            using var art = new ArenaArt(game.Garden,game.UnitSprites);
             art.CreateMap(copy.transform);
             var regions = copy.GetComponentsInChildren<MeshFilter>();
             Assert.IsNotEmpty(regions);
@@ -259,8 +402,7 @@ namespace Starfall.Mobile.Tests
             foreach (Team team in new[] { Team.Blue, Team.Red })
             {
                 var minion = art.CreateModel(UnitKind.Minion,team,copy.transform);
-                var surface = team == Team.Blue ? game.Units : game.EnemyUnits;
-                Assert.AreSame(surface,minion.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(game.UnitSprites.shader,minion.Find("Body").GetComponent<MeshRenderer>().sharedMaterial.shader);
                 var shadow = minion.Find("Minion shadow");
                 Assert.AreSame(feet,shadow.GetComponent<MeshRenderer>().sharedMaterial);
                 Assert.AreSame(sharedShadow,shadow.GetComponent<MeshFilter>().sharedMesh);
@@ -273,7 +415,7 @@ namespace Starfall.Mobile.Tests
             foreach (var kind in new[] { UnitKind.Monster, UnitKind.Boss })
             {
                 var monster = art.CreateModel(kind,Team.Neutral,copy.transform);
-                Assert.AreSame(game.Units,monster.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(game.UnitSprites.shader,monster.Find("Body").GetComponent<MeshRenderer>().sharedMaterial.shader);
                 var shadow = monster.Find(kind+" shadow");
                 Assert.AreSame(feet,shadow.GetComponent<MeshRenderer>().sharedMaterial);
                 Assert.AreSame(sharedShadow,shadow.GetComponent<MeshFilter>().sharedMesh);

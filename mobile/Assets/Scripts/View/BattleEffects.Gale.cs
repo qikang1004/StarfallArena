@@ -48,6 +48,10 @@ namespace Starfall.Mobile.View
             var tip=motion.ArrowTip+Foreground;
             var pivot=motion.Root.position+Vector3.up*.15f;
             Color energy=charge>=1 ? Honey : Jade;
+            var axis=(motion.ArrowTip-motion.BowGrip).normalized;
+            var tail=tip-axis*(.85f+.48f*charge);
+            mesh.Ribbon(tail,tip,.045f,energy);
+            mesh.Streak(tip-axis*.25f,tip,.12f,Lemon,1);
             float sweep=Tau*charge;
             mesh.Arc(pivot,1.16f,1.30f,0,sweep,Pine,energy);
             mesh.Arc(pivot,1.25f,1.29f,0,sweep,energy,Lemon);

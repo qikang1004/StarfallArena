@@ -16,19 +16,16 @@ namespace Starfall.Mobile.Tests
             Assert.IsFalse(garden.enableInstancing,"Keep the GLES-compatible SRP batch path for the shared arena material");
             Assert.AreEqual("Starfall/Garden",garden.shader.name);
             Assert.IsFalse(ShaderUtil.ShaderHasError(garden.shader));
-            var units=AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall_Unit.mat");
-            var redUnits=AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall_Unit_Red.mat");
-            Assert.IsNotNull(units);
-            Assert.IsNotNull(redUnits);
-            Assert.AreEqual("Starfall/Unit",units.shader.name);
-            Assert.AreSame(units.shader,redUnits.shader);
+            var units=AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall_Sprite25D.mat");
+            Assert.That(AssetDatabase.GetDependencies("Assets/Scenes/Main.unity"),Does.Contain(AssetDatabase.GetAssetPath(units)));
+            Assert.AreEqual("Starfall/Sprite25D",units.shader.name);
             Assert.IsFalse(ShaderUtil.ShaderHasError(units.shader));
-            Assert.IsTrue(units.HasProperty("_Flash"));
-            Assert.AreEqual(0,units.GetFloat("_TeamWarm"));
-            Assert.AreEqual(1,redUnits.GetFloat("_TeamWarm"));
+            Assert.AreEqual(1,units.passCount);
+            Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.Transparent-5,units.renderQueue);
+            foreach (string prop in new[] { "_MainTex", "_Flash", "_Tint" }) Assert.IsTrue(units.HasProperty(prop),prop);
+            Assert.AreEqual(Color.white,units.GetColor("_Tint"));
             var mode=new UnityEngine.Rendering.ShaderTagId("LightMode");
-            StringAssert.AreEqualIgnoringCase("SRPDefaultUnlit",units.shader.FindPassTagValue(units.FindPass("Outline"),mode).name);
-            StringAssert.AreEqualIgnoringCase("UniversalForward",units.shader.FindPassTagValue(units.FindPass("Unit"),mode).name);
+            Assert.AreEqual("UniversalForward",units.shader.FindPassTagValue(units.FindPass("Sprite25D"),mode).name);
             Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Font>("Assets/Art/StarfallSC.ttf"));
             var heroes=Resources.Load<Texture2D>("HeroAtlas");
             Assert.IsNotNull(heroes);
@@ -36,6 +33,29 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(1024,heroes.height);
             Assert.IsFalse(PlayerSettings.allowedAutorotateToPortrait);
             Assert.That(PlayerSettings.Android.targetArchitectures.HasFlag(AndroidArchitecture.ARM64));
+        }
+
+        [Test] public void UnitPaintingsKeepSmoothAlphaAndAndroidCompression()
+        {
+            foreach (var name in new[] { "hero_starbud","hero_flamehorn","hero_ember","hero_gale","hero_tide",
+                "hero_moss","hero_dusk","minion_blue","minion_red","creep_mushroom","tower_blue","tower_red","core_blue","core_red" })
+            {
+                var texture = Resources.Load<Texture2D>("UnitSprites/"+name);
+                Assert.IsNotNull(texture,name);
+                Assert.AreEqual(512,texture.width,name);
+                Assert.AreEqual(512,texture.height,name);
+                Assert.Greater(texture.mipmapCount,1,name);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture));
+                Assert.IsTrue(importer.sRGBTexture && importer.alphaIsTransparency && importer.DoesSourceTextureHaveAlpha(),name);
+                Assert.AreEqual(TextureImporterAlphaSource.FromInput,importer.alphaSource,name);
+                Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeU,name);
+                Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeV,name);
+                Assert.AreEqual(FilterMode.Trilinear,importer.filterMode,name);
+                var android = importer.GetPlatformTextureSettings("Android");
+                Assert.IsTrue(android.overridden,name);
+                Assert.AreEqual(512,android.maxTextureSize,name);
+                Assert.AreEqual(TextureImporterFormat.ETC2_RGBA8,android.format,name);
+            }
         }
 
         [Test] public void HeroDeathDoesNotEndMatch()
