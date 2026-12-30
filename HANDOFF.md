@@ -2,11 +2,18 @@
 
 ## 当前总目标与验收标准
 
-在 `D:/ideaWorkspace/game2` 用用户提供的 RefSupplement 原画优化 Unity Android 三路地图，保持防御塔、营地、桥面与水面动画对齐，保留 30 Hz 模拟及整局基线，交付通过手机和平板比例录制与回归的 ARM64 测试包。下方保留此前版本记录。
+在 `D:/ideaWorkspace/game2` 用用户提供的 RefSupplement 原画优化 Unity Android 三路地图，保持防御塔、营地、桥面与水面动画对齐，保留 30 Hz 模拟及整局基线，交付通过手机和平板比例录制与回归的 ARM64 测试包。中桥样板已铺开到全图。本轮结果以各节首条「中桥及两岸」为准，下方保留此前版本记录。
 
 ## 已完成改动清单
 
-### 0.5.4 手绘地图
+### 0.5.4 中桥及两岸
+
+- `mobile/Tools/bake_garden.py` 的 terrain、scatter、contact_shadows、bridge 重烘 `mobile/Assets/Art/GardenFloor.png`。移除扁平树冠和整块河岸，叠加冷影与逐板木纹，保留原地表导入配置。
+- `mobile/Assets/Art/Starfall.shader` 和 `Starfall.mat` 接入水色与双层焦散。`GardenCutout.shader` 供 `mobile/Assets/Resources/GardenFoliage.mat`、`GardenRiverProps.mat` 共用。保留新增资产和 RefSupplement 六张原图的 .meta。
+- `mobile/Assets/Scripts/View/ArenaArt.cs` 的 Batch.Card、Place 和 `ArenaArt.River.cs` 的 BridgeGarden、RiverBend、ForestEdge 缓存两张静态网格。`mobile/Assets/Editor/BuildMobilePrototype.cs` 和 `GardenAssets.cs` 同步水面依赖。
+- `mobile/Assets/Tests/EditMode/MatchRules.cs` 检查导入、地表扩展与依赖清单。`mobile/Assets/Tests/PlayMode/TouchMatch.Garden.cs` 录制三种画幅和同帧关闭插片对照。`mobile/README.md` 记录来源、体积和验证范围。
+
+### 0.5.4 手绘地图（此前基线）
 
 - `mobile/Tools/bake_garden.py` 的 terrain、paving、platform、gardens 和 scatter 重排两版地面、v2 树冠与河岸、4×4 贴花，生成 `mobile/Assets/Art/GardenFloor.png`。保留原有地表 GUID、材质与着色器。`mobile/Assets/Art/RefSupplement.meta` 和目录内七个 PNG 的 .meta 由 Unity 首次导入生成。7 张原图均未改动，初版树冠和河岸作为备选。
 - `mobile/Assets/Scripts/View/ArenaArt.cs` 的 Landscape.Garden 减少与手绘林缘重复的立体装饰。`mobile/Assets/Tests/EditMode/MatchRules.cs` 的 GardenPaintKeepsCrossingsDryAndRiverOpen 验证干桥、河心、营地和场景依赖。未改变模拟、输入、技能和网页。
@@ -51,7 +58,12 @@
 
 ## 已运行验证与真实结果
 
-### 0.5.4，2026 年 12 月 30 日
+### 0.5.4 中桥及两岸，2026 年 12 月 30 日
+
+- `python mobile/Tools/bake_garden.py` 重烘一致。`dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 通过。设置 `STARFALL_RECORD=1` 后执行 `powershell.exe -NoProfile -File mobile/build-android.ps1 -Test`，EditMode 7/7、PlayMode 46/46，Android 构建 0 错误。保留原有 SDK XML 版本、无图形构建探针提示。
+- `output/bridge-review/final/` 有两种比例的中桥与瞄准对比图、全图、动图和同帧差异统计。地图 38 个静态网格、121,254 个顶点。战场 Texture2D 数据 9,786,816 字节。调试包 28,872,787 字节，签名、对齐、包名与 ARM64 检查通过。API 36 模拟器安装摘要匹配，施法、暂停、重开通过。
+
+### 0.5.4 手绘地图（此前基线），2026 年 12 月 30 日
 
 - 初版合成使部分河心受岸石与树影遮罩影响。移动河岸并把阴影改为只写颜色之后，三桥干区与河心 2 单位宽流动区通过连续检查。运行 `python mobile/Tools/bake_garden.py`，用临时目录独立复算得到逐字节相同的文件。101 个资源 GUID 无重复，CoreHarness Release 构建零警告、dotnet format analyzers 和 git diff --check 通过。
 - 设 STARFALL_RECORD=1，运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test` 退出码 0。CoreHarness 通过，EditMode 6/6、PlayMode 46/46，432 张技能帧相邻均变化，7 个地图视角无错误洋红色。使用像素、色区、轮廓和场景断言，原彩预览工具只返回占位符。地图 36 个静态网格，顶点 133,815 → 118,734。见 `output/supplement/build.log`、`frames.log`、`verification.log` 和 `publish.log`。
@@ -95,13 +107,15 @@
 
 ## 未完成事项与下一步第一条指令
 
-0.5.4 工程、双比例录制、打包和模拟器验收均已完成。本轮无需再补图。后续真机性能和真人平衡验证待具备条件时进行。继续设备验收前核对 `output/supplement/device.log` 和实际设备名。
+0.5.4 工程、双比例录制、打包和模拟器验收均已完成。本轮无需再补图。后续真机性能和真人平衡验证待具备条件时进行。继续设备验收前核对 `output/bridge-review/device.log` 和实际设备名。
 
 1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
 2. 用实体手机及 4∶3 平板补测双指走位、快甩、按住点选无效目标、逐风蓄力中断、星宝二次回门、夜刃换位、失焦及反复重开。实测冷启动、延迟、团战帧时间、GC 和内存趋势。模拟器截图与模拟层对象清理不能证明真机 60 FPS 或长期无泄漏。
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+- 中桥及两岸沿用 0.5.4 / 10。仅两张水面纹理和两张透明图集从 RefSupplement 进入运行时。ContactShadowAO、PropTrimAtlas 和 04 只用于烘焙。不要恢复旧的零引用断言。插片深度按 55° 正交视角处理，调整镜头后需重新检验三路、祭坛和技能圈。
 
 - 0.5.4 的原画用途与采样区域见 `mobile/README.md` 和烘焙脚本。源图的中路塔心、桥与对局坐标不重合。树冠外框交叠，必须沿透明间隙切分。合成时地表 Alpha 是流水强度，阴影和水纹只能改 RGB。上版独立环境资源包属于 0.5.3，本轮交付是游戏 APK。
 

@@ -57,8 +57,8 @@ namespace Starfall.Mobile.Editor
             Rebuild();
             var destination = Path.GetFullPath("../output/mobile/StarfallEnvironment.unitypackage");
             Directory.CreateDirectory(Path.GetDirectoryName(destination));
-            AssetDatabase.ExportPackage(new[] { Folder, MaterialPath, "Assets/Art/Starfall.shader",
-                "Assets/Art/GardenFloor.png" },destination,ExportPackageOptions.Recurse);
+            AssetDatabase.ExportPackage(new[] { Folder, MaterialPath },destination,
+                ExportPackageOptions.Recurse | ExportPackageOptions.IncludeDependencies);
             Debug.Log("Starfall environment exported to " + destination);
         }
     }

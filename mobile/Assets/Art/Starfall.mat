@@ -27,6 +27,14 @@ Material:
         m_Texture: {fileID: 2800000, guid: b7da3ec6cb1d30540963ee66aa0b5d45, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _WaterAlbedo:
+        m_Texture: {fileID: 2800000, guid: 15d12d88516518c4083fd953d3afa352, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WaterCaustics:
+        m_Texture: {fileID: 2800000, guid: fa313e2502d9f03499b9878822ae70c9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Flash: 0

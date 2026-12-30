@@ -4,6 +4,8 @@ Shader "Starfall/Garden"
     {
         _Flash ("Hit flash", Range(0,1)) = 0
         _GardenMap ("Garden floor and water mask", 2D) = "white" {}
+        _WaterAlbedo ("River colour", 2D) = "white" {}
+        _WaterCaustics ("Caustics (R)", 2D) = "black" {}
     }
     SubShader
     {
@@ -17,6 +19,10 @@ Shader "Starfall/Garden"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_GardenMap);
             SAMPLER(sampler_GardenMap);
+            TEXTURE2D(_WaterAlbedo);
+            SAMPLER(sampler_WaterAlbedo);
+            TEXTURE2D(_WaterCaustics);
+            SAMPLER(sampler_WaterCaustics);
             CBUFFER_START(UnityPerMaterial)
                 half _Flash;
             CBUFFER_END
@@ -47,14 +53,26 @@ Shader "Starfall/Garden"
             {
                 // The 64 x 48 field has 8 units of edge padding north and south.
                 half4 paint = SAMPLE_TEXTURE2D(_GardenMap, sampler_GardenMap, .5 + p / 64.0);
-                // Only water reflects moving light. The painted shoreline and bridges stay fixed.
+                // 63 is full flow, 255 is dry. The bake retains the shore gradient,
+                // submerged shadows and ripple decals even under a unit's contact shadow.
                 UNITY_BRANCH if (paint.a < .99h)
                 {
-                    float phase = 3.4*p.y + .9*_StarfallRiverTime;
-                    float bend = sin(3.2*p.x + phase*.7);
-                    float wave = sin(phase*3.1 + bend*1.7) + sin(phase*1.83 - p.x*2.5 + bend);
-                    half glint = smoothstep(1.49,1.93,wave);
-                    paint.rgb += half3(.36h,.41h,.32h) * ((1-paint.a) * (glint + .092h*wave));
+                    half flow = saturate((1.0h - paint.a) * (255.0h/192.0h));
+                    half3 bed = SAMPLE_TEXTURE2D(_WaterAlbedo,sampler_WaterAlbedo,p/8.0 + .5).rgb;
+                    float2 drift = float2(.011,-.037) * _StarfallRiverTime;
+                    half first = SAMPLE_TEXTURE2D(_WaterCaustics,sampler_WaterCaustics,p/6.7 + drift).r;
+                    half second = SAMPLE_TEXTURE2D(_WaterCaustics,sampler_WaterCaustics,
+                        p.yx / float2(4.1,-5.3) + drift.yx * .57).r;
+                    half crest = first * .62h + second * .38h;
+                    float bank = abs(p.x - .43*sin(p.y*.45) - .19*sin(p.y*1.35));
+                    half edge = smoothstep(1.38h,2.29h,bank);
+                    half foam = edge * smoothstep(.16h,.55h,crest);
+                    half3 tint = lerp(half3(.57h,.94h,1.17h),half3(.48h,1.02h,1.03h),edge);
+                    half3 water = bed * tint + half3(.19h,.27h,.24h)*crest;
+                    water *= lerp(.48h,1.09h,smoothstep(.28h,.96h,paint.b));
+                    water = lerp(water,paint.rgb,.24h);
+                    water += half3(.49h,.42h,.35h)*foam + half3(.24h,.14h,.08h)*smoothstep(.43h,.69h,crest);
+                    paint.rgb = lerp(paint.rgb,water,flow);
                 }
                 return paint.rgb;
             }

@@ -80,12 +80,23 @@ namespace Starfall.Mobile.Tests
             art.CreateMap(copy.transform);
             var regions = copy.GetComponentsInChildren<MeshFilter>();
             Assert.IsNotEmpty(regions);
+            var foliage = Resources.Load<Material>("GardenFoliage");
+            var props = Resources.Load<Material>("GardenRiverProps");
+            Assert.IsNotNull(foliage);
+            Assert.IsNotNull(props);
+            Assert.IsNotNull(world.Find("Garden foliage"));
+            Assert.IsNotNull(world.Find("River props"));
             foreach (var region in regions)
             {
                 var original = world.Find(region.name);
                 Assert.IsNotNull(original);
                 Assert.AreSame(original.GetComponent<MeshFilter>().sharedMesh, region.sharedMesh);
-                Assert.AreSame(game.Garden, region.GetComponent<MeshRenderer>().sharedMaterial);
+                var expected = region.name == "Garden foliage" ? foliage :
+                    region.name == "River props" ? props : game.Garden;
+                Assert.AreSame(expected, region.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(expected, original.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.IsTrue(expected.shader.isSupported);
+                Assert.IsNull(region.GetComponent<Collider>());
             }
             Debug.Log($"Garden: {regions.Length} batches, {regions.Sum(r => r.sharedMesh.vertexCount)} vertices");
             copy.SetActive(false);
@@ -122,13 +133,23 @@ namespace Starfall.Mobile.Tests
                 float size = cam.orthographicSize;
                 var scaler = hud.GetComponent<UnityEngine.UI.CanvasScaler>();
                 float scale = hud.scaleFactor;
+                var plants = world.Find("Garden foliage").GetComponent<MeshRenderer>();
+                var details = world.Find("River props").GetComponent<MeshRenderer>();
+                // Identical camera and game state for pixel checks of lane and targeting occlusion.
+                void RecordLayers(RenderTexture target, string name)
+                {
+                    Save(cam,target,"garden/"+name);
+                    plants.enabled = details.enabled = false;
+                    try { Save(cam,target,"garden/control/"+name); }
+                    finally { plants.enabled = details.enabled = true; }
+                }
                 try
                 {
                     hud.renderMode = RenderMode.ScreenSpaceCamera;
                     hud.worldCamera = cam;
                     hud.planeDistance = 2;
                     scaler.enabled = false;
-                    foreach (var resolution in new[] { new Vector2Int(1560,720), new Vector2Int(1024,768) })
+                    foreach (var resolution in new[] { new Vector2Int(1560,720), new Vector2Int(1280,720), new Vector2Int(1024,768) })
                     {
                         var screen = RenderTexture.GetTemporary(resolution.x,resolution.y,24);
                         try
@@ -139,6 +160,27 @@ namespace Starfall.Mobile.Tests
                             Canvas.ForceUpdateCanvases();
                             game.Advance(.1f);
                             Save(cam,screen,"garden/opening-"+screen.width);
+                            // Use a fixed world-space scale for the two banks on phones and tablets.
+                            var position = cam.transform.position;
+                            float zoom = cam.orthographicSize;
+                            hud.enabled = false;
+                            cam.orthographicSize = 6.1f;
+                            cam.transform.position = -cam.transform.forward * 32;
+                            RecordLayers(screen,"middle-"+screen.width);
+                            cam.transform.position = position;
+                            cam.orthographicSize = zoom;
+                            hud.enabled = true;
+                            Canvas.ForceUpdateCanvases();
+                            var button = GameObject.Find("Ability R").transform;
+                            var origin = RectTransformUtility.WorldToScreenPoint(cam,button.position);
+                            game.Router.Begin(Ability.R,47,origin);
+                            game.Router.Aim(47,origin+new Vector2(34,-22)*hud.scaleFactor);
+                            game.Advance(1f/60);
+                            Assert.AreEqual(Ability.R,game.Router.Pending);
+                            Assert.IsFalse(game.Router.Cancelling);
+                            Assert.IsTrue(GameObject.Find("Target area").GetComponent<LineRenderer>().enabled);
+                            RecordLayers(screen,"aim-"+screen.width);
+                            game.Router.Cancel();
                         }
                         finally
                         {
@@ -150,6 +192,7 @@ namespace Starfall.Mobile.Tests
                 finally
                 {
                     hud.renderMode = canvasMode;
+                    hud.enabled = true;
                     hud.worldCamera = uiCamera;
                     hud.planeDistance = plane;
                     hud.scaleFactor = scale;
@@ -166,7 +209,7 @@ namespace Starfall.Mobile.Tests
                     cam.aspect = (float)rt.width / rt.height;
                     cam.orthographicSize = 16.2f;
                     cam.transform.position = -cam.transform.forward * 32;
-                    Save(cam, rt, "garden/arena");
+                    RecordLayers(rt,"arena");
                     cam.orthographicSize = 7;
                     cam.transform.position = new Vector3(-20, 0, 1) - cam.transform.forward * 32;
                     Save(cam, rt, "garden/base");

@@ -6,7 +6,7 @@ from pathlib import Path
 from random import Random
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ART = Path(__file__).resolve().parents[1] / "Assets" / "Art"
 REF = ART / "RefSupplement"
@@ -42,40 +42,37 @@ def reflected(length, position):
 
 def terrain():
     paint = Image.open(REF / "01_ground_2048x1536_v2.png")
-    # Use only uninterrupted grass and water. The reference bridges, paths and
+    # Use only uninterrupted grass. The reference bridges, paths and
     # camps don't line up with the simulation, so they must not be tiled here.
     grass = paint.crop((1200, 12, 1620, 138))
     detail = np.asarray(grass, dtype=np.float32) - np.asarray(grass.filter(ImageFilter.GaussianBlur(16)))
-    river = np.asarray(paint.crop((969, 372, 1087, 665)))
     # Large pools of cool shadow between sunny lane verges. No isolated bright grass dots.
     broad = wash(13, 12) + wash(37, 29) * .32
     brush = wash(124, 152) * .58 + wash(270, 320) * .31 + wash(480, 650) * .11
     path = np.minimum.reduce([route_distance(3, 0, 25, 0), route_distance(3, 14, 16, 14),
                               route_distance(16, 14, 25, 0)])
     edge = path + .10*brush + .12*broad
-    field = mix((45, 129, 104), (133, 192, 92), .46 + broad*.16 + brush*.09 + (3.8-path)*.065)
-    field += detail[reflected(grass.height, z*31+x*6), reflected(grass.width, x*31-z*6)] * .84
+    field = mix((34, 104, 86), (153, 199, 76), .51 + broad*.21 + brush*.10 + (3.8-path)*.058)
+    field += detail[reflected(grass.height, z*31+x*6), reflected(grass.width, x*31-z*6)]
     field = mix(field, (32, 86, 87), np.maximum(abs(x)-27, abs(z)-19)*.19)
-    field = mix(field, (154, 190, 94), .64 - abs(edge-2.33)*.85)
-    field = mix(field, (132, 141, 93), (2.19-edge)*3)
+    # A broken sunlit moss lip, then exposed soil under the edges of the slabs.
+    field = mix(field, (173, 202, 82), .55 - abs(edge-2.58)*.92)
+    field = mix(field, (105, 129, 63), (2.47-edge)*3)
+    field = mix(field, (159, 119, 78), (2.28-edge)*3.8 + brush*.21)
     path_stone = mix((168, 150, 125), (218, 199, 158), .95 - path*.24 + .09*broad + .08*brush)
     field = mix(field, path_stone, (2.07-edge)*4)
 
     # Shore gradients use the same meandering centreline as the plants and shore rocks.
     u = x - .43*np.sin(z*.45) - .19*np.sin(z*1.35)
     shore = abs(u) + .08*brush + .09*broad
-    water = mix((33, 119, 153), (68, 194, 188), (abs(u)/2.15)**1.45 + .12*broad)
-    sample = river[reflected(len(river), z*SCALE), np.clip(59 + u*25, 0, 117).astype(np.int32)]
-    water = mix(water, sample, .72 - abs(u)*.21)
-    water = mix(water, (141, 222, 194), (shore-1.73)*1.7)
-    water = mix(water, (206, 244, 219), .77-abs(shore-2.19)*9)
+    # WaterAlbedo supplies the brushwork at runtime. Keep the depth gradient,
+    # shoreline foam, small ripples and projected shade in the ground paint.
+    water = mix((29, 163, 204), (22, 124, 145), (shore/2.15)**2 + .07*broad)
+    water = mix(water, (174, 224, 198), .64-abs(shore-2.16)*7)
     field = mix(field, (37, 109, 91), (2.72-shore)*2.6)
     field = mix(field, (114, 153, 117), (2.46-shore)*8)
     mask = np.clip((2.31-shore)*10, 0, 1)
     field = mix(field, water, mask)
-    # Soft cast shadows sit underneath the boardwalks and the islands.
-    dz = np.minimum(abs(z-.16), abs(abs(z-.16)-14))
-    field = mix(field, (23, 54, 76), np.clip(2.86-dz, 0, .52)*np.clip(3.5-abs(x-.08), 0, 1))
     camp = np.hypot(abs(x)-9, (abs(z)-7)*1.18)
     field = mix(field, (56, 115, 85), (2.65-camp-brush*.08)*2.2)
     field = mix(field, (157, 181, 99), (2.35-camp-brush*.06)*3.5)
@@ -115,7 +112,7 @@ def paving(source, a, b, c, d, box):
     edge = np.minimum(np.arange(height), np.arange(height)[::-1])
     mask = np.clip((edge-1)*14, 0, 225).astype('uint8')
     # Keep the lane quieter than the ivory hero silhouettes.
-    road = road.point(lambda v: v*.93 + 8)
+    road = road.point(lambda v: v*1.03 - 4)
     road.putalpha(Image.fromarray(mask[:, None]).resize(road.size))
     road = road.rotate(np.degrees(np.arctan2(d-b, c-a)), Image.Resampling.BICUBIC, expand=True)
     i, j = xy((a+c)/2, (b+d)/2)
@@ -148,18 +145,22 @@ def medallion(a, b, radius, metal, stone):
     ellipse(a, b, .12*radius, .12*radius, '#FFF0BC')
 
 
-def bridge(b):
+def bridge(b, trim):
     # Layered timber, brass inlays and a small blue enamel lozenge at each crossing.
     for w, h, ink in [(3.31, 2.16, '#524558'), (3.26, 2.09, '#865447')]:
         draw.rounded_rectangle((xy(-w, b+h),xy(w, b-h)), radius=8, fill=ink)
     for i in range(-6, 7):
         a = i*.49
-        color = rng.choice(['#C58558', '#CD905C', '#D39761', '#C98B58'])
-        draw.rounded_rectangle((xy(a-.23,b+2.02),xy(a+.23,b-2.02)), radius=3, fill=color)
+        # Continuous grain between the joints on the third trim strip. Rotate
+        # each sample along the matching 3D plank, under the brass fittings.
+        left, top = xy(a-.22, b+2.02)
+        right, bottom = xy(a+.22, b-2.02)
+        u, v = rng.choice([(317,828), (530,928), (789,1033), (28,1135)])
+        u += rng.randrange(48)
+        board = trim.crop((u,v,u+426,v+79)).transpose(Image.Transpose.ROTATE_90)
+        board = board.resize((right-left, bottom-top), Image.Resampling.LANCZOS)
+        floor.paste(board.point(lambda value: value*1.13+8), (left,top))
         draw.line([xy(a-.18,b-1.92), xy(a-.18,b+1.96), xy(a+.17,b+1.96)], '#E6AB70', 2)
-        for _ in range(6):
-            u, v = a+rng.uniform(-.14,.16), b+rng.uniform(-1.82,1.08)
-            polygon([(u,v),(u+.035,v+.14),(u-.024,v+rng.uniform(.29,.77))], '#B87951')
     for s in (-1, 1):
         for offset, width, ink in [(1.90, 10, '#594453'), (1.91, 5, '#AB6A47'), (1.79, 2, '#F4BE6F')]:
             draw.line([xy(-3.19,b+s*offset),xy(3.19,b+s*offset)], ink, width)
@@ -184,7 +185,7 @@ def bridge(b):
             polygon([(a-.115,z),(a,z+.164),(a+.115,z),(a,z-.164)], '#FFDA86')
 
 
-def stamp(tile, a, b, width, opacity=1, *, flip=False, shadow=False, bank_mask=None):
+def stamp(tile, a, b, width, opacity=1, *, flip=False):
     # Transparency is coverage only. The destination alpha is reserved for water.
     tile = tile.resize((round(width*SCALE), round(width*SCALE*tile.height/tile.width)),
                        Image.Resampling.LANCZOS)
@@ -194,25 +195,13 @@ def stamp(tile, a, b, width, opacity=1, *, flip=False, shadow=False, bank_mask=N
     i -= tile.width//2
     j -= tile.height//2
     alpha = tile.getchannel("A").point(lambda v: v*opacity)
-    if shadow:
-        pad = ImageOps.expand(alpha, 16).filter(ImageFilter.GaussianBlur(5))
-        floor.paste(Image.new("RGB", pad.size, (26, 57, 69)), (i-11, j-9),
-                    pad.point(lambda v: v*.52))
     floor.paste(tile.convert("RGB"), (i, j), alpha)
-    if bank_mask is not None:
-        # Only solid shore pixels interrupt the current, never a cast shadow.
-        bank_mask.paste(255, (i, j, i+tile.width, j+tile.height), alpha)
-
-
-def atlas(name):
-    image = Image.open(REF / name)
-    # The cutouts have near-transparent background specks, including at cell seams.
-    image.putalpha(image.getchannel("A").point(lambda v: 0 if v <= 12 else v))
-    return image
 
 
 def scatter(paths):
-    sheet = atlas("04_ground_decal_atlas_2048x2048.png")
+    sheet = Image.open(REF / "04_ground_decal_atlas_2048x2048.png")
+    # The cutouts have near-transparent background specks, including at cell seams.
+    sheet.putalpha(sheet.getchannel("A").point(lambda v: 0 if v <= 12 else v))
     tiles = []
     for j in range(0, 2048, 512):
         for i in range(0, 2048, 512):
@@ -224,14 +213,14 @@ def scatter(paths):
                                     (10, -.28, 17.75, 1.78), (12, .15, 20.7, 2.7)]:
             stamp(tiles[index], sign*a, sign*b, width, .54, flip=sign<0)
     patches = Random(593)
-    for _ in range(1050):
+    for _ in range(1200):
         a, b = patches.uniform(-29,29), patches.uniform(-21,21)
         i, j = xy(a,b)
-        if abs(a)<3.9 or paths[j,i]<2.47 or np.hypot(abs(a)-25,b)<4.3:
+        if abs(a)<3.6 or paths[j,i]<2.2 or np.hypot(abs(a)-25,b)<4.3:
             continue
         if np.hypot(abs(a)-9,abs(b)-7)<2.15:
             continue
-        index = patches.choice([0,0,2,2,3,4,7,8] if paths[j,i]<3.2 else [0,2,2,3,3,8,9])
+        index = patches.choice([0,1,2,2,3,4,7,8] if paths[j,i]<3.2 else [0,2,2,3,3,7])
         stamp(tiles[index], a, b, patches.uniform(.78,1.95), patches.uniform(.42,.85),
               flip=patches.random()<.5)
     for side in (-1,1):
@@ -240,57 +229,57 @@ def scatter(paths):
             stamp(tiles[6], side*9, sign*7, 2.21, .56, flip=side<0)
 
 
-def gardens(flow):
-    canopy = atlas("02_foliage_canopy_2048x2048_v2.png")
-    # Bounding boxes overlap. Cut along the transparent gaps between crowns.
-    row, col = np.ogrid[:canopy.height, :canopy.width]
-    low = row + .4*col > 1637
-    left = col - .16*row < 1015
-    coverage = np.asarray(canopy.getchannel("A"))
-    crowns = []
-    for region in (left & ~low, ~left & ~low, low):
-        tile = canopy.copy()
-        tile.putalpha(Image.fromarray(np.where(region, coverage, 0)))
-        crowns.append(tile.crop(tile.getbbox()))
+def contact_shadows():
+    # White in the supplied atlas means unobstructed. Keep the strongest
+    # occluder at overlaps so that neighbouring trees don't form black pools.
+    atlas = ImageOps.invert(Image.open(REF / "ContactShadowAO_1024x1024.png"))
+    foot, span, leaves, seam = [atlas.crop((i,j,i+512,j+512))
+                                for j in (0,512) for i in (0,512)]
+    shade = Image.new("L", floor.size)
 
-    banks = atlas("03_riverbank_modules_2048x2048_v2.png")
-    bend = banks.crop((102,223,931,866))
-    ledge = banks.crop((1083,323,1961,816))
-    cove = banks.crop((99,1208,948,1750))
-    for side in (-1,1):
-        for sign in (-1,1):
-            # Keep the north-facing light. Only reflect across the river.
-            near = bend if side*sign > 0 else ledge
-            for piece, a, b, width in [(near,3.69,5.99,3.62), (bend,3.48,10.12,3.19),
-                                       (cove,4.38,18.5,4.79)]:
-                t = b*sign
-                center = .43*sin(.45*t) + .19*sin(1.35*t)
-                stamp(piece, center+side*a, t, width, flip=side>0, shadow=True, bank_mask=flow)
-            # Frame existing rock gardens and leave the space around each camp clear.
-            bank_tree = 1 if side*sign > 0 else 2
-            for tree, a, b, width in [(bank_tree,5.78,9.92,3.97), (2,13.4,5.46,3.65),
-                                      (2,6.05,5.93,2.56), (2,10.02,10.87,2.94),
-                                      (1,14.86,8.88,4.32), (2,16.63,7.24,2.83),
-                                      (0,22.34,11.34,5.1), (1,24.74,9.63,4.21),
-                                      (2,20.9,14.53,3.86), (2,26.19,5.11,3.29)]:
-                stamp(crowns[tree], side*a, sign*b, width, flip=side*sign<0, shadow=True)
+    def cast(mask, a, b, width, height, strength):
+        tile = mask.resize((round(width*SCALE), round(height*SCALE)), Image.Resampling.LANCZOS)
+        tile = tile.point(lambda v: v*strength)
+        i, j = xy(a, b)
+        i -= tile.width//2
+        j -= tile.height//2
+        old = shade.crop((i, j, i+tile.width, j+tile.height))
+        shade.paste(ImageChops.lighter(old, tile), (i, j))
 
-    # A varied, overlapping treeline connects the two outside lanes to the 3D forest.
-    trees = Random(653)
-    for sign in (-1,1):
+    # Axes and centres follow ArenaArt. Sunlight comes from the lower left.
+    for lane in (-14,0,14):
+        cast(span, .12, lane+.16, 9.4, 15.5, .93)
         for side in (-1,1):
-            for a in (27.8,24.6,21.4,18.4,15.1,12.2,9.25,6.05):
-                stamp(trees.choice(crowns), side*a, sign*trees.uniform(18.97,20.6),
-                      trees.uniform(4.13,5.61), flip=trees.random()<.5, shadow=True)
-            for b in (15.6,12.02,8.6,5.1):
-                stamp(trees.choice(crowns), side*28.7, sign*b, 4.57, flip=side<0, shadow=True)
+            cast(foot, side*16+.23, lane+.24, 5.8, 5.2, .64)
+            for sign in (-1,1):
+                cast(foot, side*2.79, lane+sign*2.02, 2.2, 2.16, .82)
+    for side in (-1,1):
+        cast(foot, side*25+.3, .3, 8, 7.4, .6)
+        gap = seam if side>0 else ImageOps.mirror(seam)
+        for sign in (-1,1):
+            for a,b in [(3.44,6.15), (5.05,10.24), (12.7,4.8)]:
+                cast(foot, side*a+.11, sign*b+.08, 5.1, 3.95, .69)
+                cast(gap, side*a, sign*b, 4.4, 3.7, .78)
+            for a,b,w in [(4.05,3.6,2.4), (5.42,5.68,4.1), (6.3,4.6,4.8),
+                          (14.5,8.9,6), (22,11.4,7)]:
+                cast(leaves, side*a+.28, sign*b+.22, w, w*.91, .57)
+            for a in range(5,30,3):
+                cast(leaves, side*a+.37, sign*(19.6+.57*sin(a)), 7.7, 7.2, .76)
+            for b in range(5,18,3):
+                cast(leaves, side*28.35, sign*b+.32, 7.2, 7.4, .78)
+
+    # Cool teal occlusion affects only RGB. Restore the exact water mask
+    # after multiplying, including the dry bridge decks and island inlays.
+    tint = Image.merge("RGB", [shade.point(lambda v: 255-v*k) for k in (.79,.66,.44)])
+    shaded = ImageChops.multiply(floor.convert("RGB"), tint)
+    shaded.putalpha(floor.getchannel("A"))
+    return shaded
 
 
 if __name__ == "__main__":
     field, paths = terrain()
     floor, flow = field.convert("RGB"), field.getchannel("A")
     scatter(paths)
-    gardens(flow)
     floor.putalpha(flow)
     draw = ImageDraw.Draw(floor)
 
@@ -306,8 +295,11 @@ if __name__ == "__main__":
         platform(stone, 25*side, 0, 3.77, 221 if side<0 else 1826, 769, 183)
         platform(stone, 0, side*9, 2.21, 1024, 505, 65)
         medallion(0, side*9, 1.05, '#B591E7', '#736992')
+    floor = contact_shadows()
+    draw = ImageDraw.Draw(floor)
+    trim = Image.open(REF / 'PropTrimAtlas_2048x2048.png')
     for lane in (-14,0,14):
-        bridge(lane)
+        bridge(lane, trim)
     # The Android importer left the non-power-of-two field in RGBA32. Extend the
     # clamped edges to a square without resampling any lane, bridge or water texel.
     pad = (W-H)//2

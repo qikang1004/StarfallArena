@@ -37,6 +37,7 @@ namespace Starfall.Mobile.View
             Place(floor,parent);
             if (landscape == null || !landscape[0]) landscape = new Landscape().Build();
             foreach (Mesh region in landscape) Place(region, parent);
+            PlaceGardens(parent);
         }
 
         public Transform CreateModel(UnitKind kind, Team team, Transform parent)
@@ -62,13 +63,13 @@ namespace Starfall.Mobile.View
             return Place(mesh, parent);
         }
 
-        Transform Place(Mesh mesh, Transform parent)
+        Transform Place(Mesh mesh, Transform parent, Material surface = null)
         {
             var go = new GameObject(mesh.name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = go.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
+            renderer.sharedMaterial = surface ? surface : material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.lightProbeUsage = LightProbeUsage.Off;
@@ -88,6 +89,7 @@ namespace Starfall.Mobile.View
             readonly List<Vector3> normals = new List<Vector3>();
             readonly List<Color32> colors = new List<Color32>();
             readonly List<int> indices = new List<int>();
+            List<Vector2> uv;
             Vector3 offset;
             Quaternion facing = Quaternion.identity;
 
@@ -104,6 +106,7 @@ namespace Starfall.Mobile.View
                 mesh.SetVertices(points);
                 mesh.SetNormals(normals);
                 mesh.SetColors(colors);
+                if (uv != null) mesh.SetUVs(0,uv);
                 mesh.SetTriangles(indices, 0);
                 if (upload) mesh.UploadMeshData(true);
                 return mesh;
@@ -120,6 +123,19 @@ namespace Starfall.Mobile.View
             public void Tri(int a, int b, int c)
             {
                 indices.Add(a); indices.Add(b); indices.Add(c);
+            }
+
+            // Only the two atlas batches need UVs. Each frame is measured from
+            // the top left of the source, before the Android importer downsizes it.
+            public void Card(RectInt frame, Vector3 root, Vector3 span, Vector3 rise, bool flip, int tint)
+            {
+                float u = (flip ? frame.xMax : frame.xMin) / 2048f;
+                float v = (flip ? frame.xMin : frame.xMax) / 2048f;
+                float bottom = 1 - frame.yMax/2048f, top = 1 - frame.yMin/2048f;
+                uv ??= new List<Vector2>();
+                uv.Add(new Vector2(u,bottom)); uv.Add(new Vector2(u,top));
+                uv.Add(new Vector2(v,top)); uv.Add(new Vector2(v,bottom));
+                Quad(root-span,root-span+rise,root+span+rise,root+span,tint);
             }
 
             public void Face(Vector3 a, Vector3 b, Vector3 c, int color)
@@ -504,15 +520,10 @@ namespace Starfall.Mobile.View
                     if (lane < 3 || Mathf.Abs(lane-14)<3 || Mathf.Abs(lane-9)<2) continue;
                     float t = z+Range(-.22f,.22f);
                     int side = Chance(.5f) ? -1 : 1;
-                    float center = .43f*Mathf.Sin(t*.45f)+.19f*Mathf.Sin(t*1.35f);
-                    var bank = V(center+side*2.27f,-.049f,t);
+                    var bank = V(Shore(t)+side*2.27f,-.049f,t);
                     Batch b = At(bank);
                     b.Orb(bank,.38f,Range(.12f,.26f),.29f,0xA7C4AB,7,4,0x395870);
                     b.Orb(bank+V(-.24f*side,0,.26f),.195f,.11f,.17f,0x659787,6,3);
-                    var pad = bank-V(Range(.45f,.9f)*side,0,.39f);
-                    b.Disc(pad,.32f,.238f,0x216764,10);
-                    b.Disc(pad+V(-.04f,.006f,.035f),.277f,.201f,0x83C462,10);
-                    if (Chance(.6f)) Flower(b,pad,0xFF9DB1);
                 }
             }
 
@@ -576,9 +587,8 @@ namespace Starfall.Mobile.View
             void Garden()
             {
                 // Reflect into one quadrant to keep all lane and camp clearances identical.
-                // The baked verge already contains ground cover. Keep sparse raised
-                // tufts, flowers and stones for depth, away from the painted groves.
-                for (int i = 0; i < 740; i++)
+                // Sparse raised stones and blades break up the painted ground cover.
+                for (int i = 0; i < 480; i++)
                 {
                     Vector3 p = V(Range(-29,29),Range(-.065f,-.058f),Range(-21,21));
                     float x = Mathf.Abs(p.x), z = Mathf.Abs(p.z);

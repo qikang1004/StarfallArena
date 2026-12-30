@@ -75,7 +75,11 @@ namespace Starfall.Mobile.Editor
                 if (name == "Strokes")
                     material.SetTexture("_WindAtlas", Require<Texture2D>(Art + "GaleWind.png"));
                 if (name == "Starfall")
+                {
                     material.SetTexture("_GardenMap", Require<Texture2D>(Art + "GardenFloor.png"));
+                    material.SetTexture("_WaterAlbedo", Require<Texture2D>(Art + "RefSupplement/WaterAlbedo_1024x1024.png"));
+                    material.SetTexture("_WaterCaustics", Require<Texture2D>(Art + "RefSupplement/WaterCausticsMask_1024x1024.png"));
+                }
                 AssetDatabase.CreateAsset(material, path);
             }
             return material;

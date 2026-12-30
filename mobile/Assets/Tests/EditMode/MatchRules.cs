@@ -41,6 +41,7 @@ namespace Starfall.Mobile.Tests
         [Test] public void GardenFloorKeepsWaterMaskAndAndroidCompression()
         {
             const string path = "Assets/Art/GardenFloor.png";
+            Assert.AreEqual("b7da3ec6cb1d30540963ee66aa0b5d45",AssetDatabase.AssetPathToGUID(path));
             var floor = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall.mat");
             Assert.AreSame(floor, material.GetTexture("_GardenMap"));
@@ -65,6 +66,14 @@ namespace Starfall.Mobile.Tests
                 var pixels = image.GetPixels32();
                 Color32 At(int x, int z) => pixels[(image.height/2 + z)*image.width + image.width/2 + x];
                 const int scale = 32;
+                for (int row = 0; row < 256; row++)
+                for (int i = 0; i < image.width; i++)
+                {
+                    int pad = row*image.width+i, edge = 256*image.width+i;
+                    if (!pixels[pad].Equals(pixels[edge]) ||
+                        !pixels[pixels.Length-1-pad].Equals(pixels[pixels.Length-1-edge]))
+                        Assert.Fail($"Ground edge mismatch at padding row {row}, column {i}");
+                }
                 foreach (int lane in new[] { -14, 0, 14 })
                 {
                     for (int z = -2*scale; z < 2*scale; z++)
@@ -84,11 +93,51 @@ namespace Starfall.Mobile.Tests
                                 Assert.Fail($"Blocked river at pixel offset {x}, {side*z}");
                     }
                 }
-                Assert.IsFalse(AssetDatabase.GetDependencies("Assets/Scenes/Main.unity")
-                    .Any(path => path.StartsWith("Assets/Art/RefSupplement/")),
-                    "Only the baked map should be referenced by the scene");
             }
             finally { Object.DestroyImmediate(image); }
+        }
+
+        [Test] public void GardenOnlyLoadsTheFourRuntimeSupplements()
+        {
+            const string folder = "Assets/Art/RefSupplement/";
+            var garden = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Starfall.mat");
+            var foliage = Resources.Load<Material>("GardenFoliage");
+            var river = Resources.Load<Material>("GardenRiverProps");
+            Assert.IsNotNull(foliage);
+            Assert.IsNotNull(river);
+            Assert.AreNotSame(foliage,river);
+            var paths = new[] { "Assets/Scenes/Main.unity", AssetDatabase.GetAssetPath(foliage),
+                AssetDatabase.GetAssetPath(river) };
+            var expected = new[] { "WaterAlbedo_1024x1024", "WaterCausticsMask_1024x1024",
+                "FoliageAtlas_2048x2048", "RiverPropsAtlas_2048x2048" };
+            CollectionAssert.AreEquivalent(expected.Select(n => folder+n+".png"),
+                AssetDatabase.GetDependencies(paths).Where(p => p.StartsWith(folder)));
+            Assert.AreEqual(expected[0],garden.GetTexture("_WaterAlbedo").name);
+            Assert.AreEqual(expected[1],garden.GetTexture("_WaterCaustics").name);
+            Assert.AreEqual(expected[2],foliage.mainTexture.name);
+            Assert.AreEqual(expected[3],river.mainTexture.name);
+            foreach (var mat in new[] { foliage, river })
+            {
+                Assert.AreEqual("Starfall/GardenCutout",mat.shader.name);
+                Assert.IsFalse(ShaderUtil.ShaderHasError(mat.shader));
+                Assert.AreEqual((int)UnityEngine.Rendering.RenderQueue.AlphaTest,mat.renderQueue);
+            }
+            foreach (var name in expected)
+            {
+                var importer = (TextureImporter)AssetImporter.GetAtPath(folder+name+".png");
+                bool water = name.StartsWith("Water");
+                bool mask = name == expected[1];
+                Assert.AreEqual(!mask,importer.sRGBTexture,name);
+                Assert.AreEqual(!water,importer.alphaIsTransparency,name);
+                Assert.AreEqual(water ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,importer.wrapModeU,name);
+                Assert.AreEqual(importer.wrapModeU,importer.wrapModeV,name);
+                Assert.IsTrue(importer.mipmapEnabled,name);
+                var android = importer.GetPlatformTextureSettings("Android");
+                Assert.IsTrue(android.overridden,name);
+                Assert.AreEqual(1024,android.maxTextureSize,name);
+                Assert.AreEqual(mask ? TextureImporterFormat.EAC_R : water ? TextureImporterFormat.ETC2_RGB4 :
+                    TextureImporterFormat.ETC2_RGBA8,android.format,name);
+            }
         }
 
         [Test] public void AllLanesSpawnAndAnIdlePlayerLosesTheirCrystal()
