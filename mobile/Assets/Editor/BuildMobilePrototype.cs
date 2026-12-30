@@ -45,6 +45,8 @@ namespace Starfall.Mobile.Editor
             driver.FollowCamera = camera;
             driver.Garden = SharedMaterial("Starfall");
             driver.Strokes = SharedMaterial("Strokes");
+            driver.Units = SharedMaterial("Starfall_Unit");
+            driver.EnemyUnits = SharedMaterial("Starfall_Unit_Red");
             driver.Router = controller.GetComponent<MobileInputRouter>();
             var canvas = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(SkillRaycaster), typeof(MobileHud));
             canvas.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;

@@ -10,6 +10,77 @@ namespace Starfall.Mobile.Tests
 {
     public partial class TouchMatch
     {
+        // Capture the same simulation tick at each aspect. Keep HUD layout and camera tracking live.
+        [UnityTest] public IEnumerator RecordMiddleLaneBattle()
+        {
+            if (System.Environment.GetEnvironmentVariable("STARFALL_RECORD") != "1") yield break;
+            game.enabled = false;
+            var cam = game.FollowCamera;
+            bool autoRender = cam.enabled;
+            cam.enabled = false;
+            var hud = game.Hud.GetComponent<Canvas>();
+            var scaler = hud.GetComponent<UnityEngine.UI.CanvasScaler>();
+            var canvasMode = hud.renderMode;
+            var uiCamera = hud.worldCamera;
+            float plane = hud.planeDistance, scale = hud.scaleFactor, aspect = cam.aspect;
+            game.Simulation.Start();
+            for (int frame = 0; frame < 84; ++frame) game.Advance(1f/60);
+            try
+            {
+                hud.renderMode = RenderMode.ScreenSpaceCamera;
+                hud.worldCamera = cam;
+                hud.planeDistance = 2;
+                scaler.enabled = false;
+                foreach (var size in new[] { new Vector2Int(2340,1080), new Vector2Int(1024,768) })
+                {
+                    var rt = RenderTexture.GetTemporary(size.x,size.y,24);
+                    try
+                    {
+                        cam.targetTexture = rt;
+                        cam.aspect = (float)rt.width / rt.height;
+                        hud.scaleFactor = Mathf.Min(rt.width/1160f,rt.height/720f);
+                        Canvas.ForceUpdateCanvases();
+                        // Update the view without stepping a 30 Hz tick.
+                        game.Advance(.001f);
+                        var origin = RectTransformUtility.WorldToScreenPoint(cam,GameObject.Find("Ability R").transform.position);
+                        game.Router.Begin(Ability.R,47,origin);
+                        game.Router.Aim(47,origin+new Vector2(41,-31)*hud.scaleFactor);
+                        game.Advance(.001f);
+                        Assert.AreEqual(Ability.R,game.Router.Pending);
+                        Assert.AreEqual(1.4f,game.Simulation.Time,.0001f);
+                        Canvas.ForceUpdateCanvases();
+#if UNITY_EDITOR
+                        // Batch mode needs an explicit render request for the editor statistics.
+                        var request = new UnityEngine.Rendering.Universal.UniversalRenderPipeline.SingleCameraRequest { destination = rt };
+                        for (int i = 0; i < 8; ++i)
+                        {
+                            UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam,request);
+                            yield return null;
+                            if (i >= 3) Debug.Log($"Bridge {rt.width} draws={UnityEditor.UnityStats.drawCalls} vertices={UnityEditor.UnityStats.vertices}");
+                        }
+#endif
+                        Save(cam,rt,"unit-review/battle-"+rt.width);
+                        game.Router.Cancel();
+                    }
+                    finally
+                    {
+                        cam.targetTexture = null;
+                        RenderTexture.ReleaseTemporary(rt);
+                    }
+                }
+            }
+            finally
+            {
+                cam.enabled = autoRender;
+                cam.aspect = aspect;
+                hud.renderMode = canvasMode;
+                hud.worldCamera = uiCamera;
+                hud.planeDistance = plane;
+                hud.scaleFactor = scale;
+                scaler.enabled = true;
+            }
+        }
+
         [UnityTest] public IEnumerator FourStarLandingsMatchTheAnnouncedGroundEvenWithoutATarget()
         {
             game.enabled = false;
@@ -76,7 +147,7 @@ namespace Starfall.Mobile.Tests
         {
             var world = GameObject.Find("Battle World").transform;
             var copy = new GameObject("Map cache check");
-            var art = new ArenaArt(game.Garden);
+            var art = new ArenaArt(game.Garden,game.Units,game.EnemyUnits);
             art.CreateMap(copy.transform);
             var regions = copy.GetComponentsInChildren<MeshFilter>();
             Assert.IsNotEmpty(regions);
@@ -98,6 +169,18 @@ namespace Starfall.Mobile.Tests
                 Assert.IsTrue(expected.shader.isSupported);
                 Assert.IsNull(region.GetComponent<Collider>());
             }
+            foreach (Team team in new[] { Team.Blue, Team.Red })
+            {
+                var minion = art.CreateModel(UnitKind.Minion,team,copy.transform);
+                var surface = team == Team.Blue ? game.Units : game.EnemyUnits;
+                Assert.AreSame(surface,minion.GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(game.Garden,minion.Find("Minion shadow").GetComponent<MeshRenderer>().sharedMaterial);
+                var ring = world.Find(team+" foot glow");
+                Assert.AreSame(game.Strokes,ring.GetComponent<MeshRenderer>().sharedMaterial);
+                foreach (var kind in new[] { UnitKind.Tower, UnitKind.Base, UnitKind.Wall, UnitKind.Clone })
+                    Assert.AreSame(game.Garden,art.CreateModel(kind,team,copy.transform).GetComponent<MeshRenderer>().sharedMaterial);
+            }
+            Assert.AreSame(game.Garden,art.CreateModel(UnitKind.Monster,Team.Neutral,copy.transform).GetComponent<MeshRenderer>().sharedMaterial);
             Debug.Log($"Garden: {regions.Length} batches, {regions.Sum(r => r.sharedMesh.vertexCount)} vertices");
             copy.SetActive(false);
             Object.Destroy(copy);
@@ -149,7 +232,7 @@ namespace Starfall.Mobile.Tests
                     hud.worldCamera = cam;
                     hud.planeDistance = 2;
                     scaler.enabled = false;
-                    foreach (var resolution in new[] { new Vector2Int(1560,720), new Vector2Int(1280,720), new Vector2Int(1024,768) })
+                    foreach (var resolution in new[] { new Vector2Int(2340,1080), new Vector2Int(1560,720), new Vector2Int(1280,720), new Vector2Int(1024,768) })
                     {
                         var screen = RenderTexture.GetTemporary(resolution.x,resolution.y,24);
                         try

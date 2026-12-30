@@ -1,10 +1,16 @@
-# 星辉峡谷 Android 0.5.4 手绘地图交接
+# 星辉峡谷 Android 0.5.4 角色和中桥交接
 
 ## 当前总目标与验收标准
 
-在 `D:/ideaWorkspace/game2` 用用户提供的 RefSupplement 原画优化 Unity Android 三路地图，保持防御塔、营地、桥面与水面动画对齐，保留 30 Hz 模拟及整局基线，交付通过手机和平板比例录制与回归的 ARM64 测试包。中桥样板已铺开到全图。本轮结果以各节首条「中桥及两岸」为准，下方保留此前版本记录。
+在 `D:/ideaWorkspace/game2` 沿用 `gpt-image/Vibrant Fantasy MOBA Battlefield.png` 的画风，让英雄和小兵在木桥、石路和河面上更清晰，保留地图、30 Hz 模拟、关节及输入规则。验收涵盖六名英雄、焰角、两队小兵、实战双画幅前后录制、绘制统计和 Android ARM64 调试包。本轮结果见各节首条「角色和河面」，下方保留地图及此前版本记录。
 
 ## 已完成改动清单
+
+### 0.5.4 角色和河面
+
+- `mobile/Assets/Art/Starfall_Unit.shader` 的 Outline 和 Unit 分别使用 SRPDefaultUnlit 与 UniversalForward。新增 `Starfall_Unit.mat`、`Starfall_Unit_Red.mat`，保留三项资产及 RefSupplement 下 HeroesMain、HeroesAndMinions、UnitFootRings 三张原图的 .meta。原图未打入 APK。`Starfall.shader` 仅调整水面颜色、焦散与泡沫。
+- `mobile/Assets/Scripts/View/ArenaArt.cs` 的 Batch、FootRing、PlaceContactShadow、CreateHero、Minion 生成描边权重、红蓝配色及缓存几何。`BattleView.cs` 的 Rings 移动渐变环，金色锁定圈独立。`mobile/Assets/Scripts/Input/MatchDriver.cs` 仅增加材质引用。`mobile/Assets/Editor/BuildMobilePrototype.cs` 和 `mobile/Assets/Scenes/Main.unity` 持久化引用。
+- `mobile/Assets/Tests/EditMode/MatchRules.cs` 检查通道和材质。`mobile/Assets/Tests/PlayMode/TouchMatch.cs` 检查录制像素、受击闪白与清理。`TouchMatch.Garden.cs` 检查单位与环境材质边界，RecordMiddleLaneBattle 导出双画幅和单次相机统计。`mobile/Assets/Resources/HeroAtlas.png` 重烘六张全身像及五张头像。`mobile/README.md` 记录来源、开销及验证。
 
 ### 0.5.4 中桥及两岸
 
@@ -58,6 +64,15 @@
 
 ## 已运行验证与真实结果
 
+### 0.5.4 角色和河面，2026 年 12 月 30 日
+
+- `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 通过，六名英雄各自放置失败、主动推进获胜。Release 构建、format analyzers、git diff --check 通过。地表、导入配置、Starfall.mat 与模拟代码未改动，117 个资源 GUID 唯一。
+- 设置 `STARFALL_RECORD=1` 后执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，EditMode 7/7、PlayMode 47/47。332 张连续帧未检出错误洋红。重录后运行 `python mobile/Tools/bake_hero_atlas.py`，最终录帧再次烘焙与入包图集 SHA-256 一致。
+- 在旧提交 `7545444` 的独立副本和本轮工程中以 1.40 秒的 R 瞄准帧对照。长屏 2340×1080 为 68 → 96 次绘制、71,797 → 79,376 顶点。平板 1024×768 为 66 → 94、66,299 → 73,878。两者均为编辑器带 HUD 统计。见 `output/unit-review/final/`、`output/unit-review/reference-single.log`、`output/PlayMode.log`。
+- `output/mobile/StarfallArena.apk` 为 0.5.4 / 10、28,888,389 字节，SHA-256 `794AEBDC4629085113C891AF9751C318959C72395707F7B6A9228EFB232F9611`。Android Debug v1/v2、对齐、包名和 ARM64 通过。构建零错误，警告涉及 SDK XML 和无图形模式下的环境探针，签名工具另提示两个 META-INF 条目。项目模拟器 starfall_combat 安装摘要一致，开局及流水截图检出两队描边。详见 `output/unit-review/device.log`。
+
+- 模拟器 API 36，2340×1080。星宝开局、切夜刃、Q、暂停和重开通过，两张暂停截图 SHA-256 一致。九张截图没有检出洋红错误色。应用进程 Unity:E、AndroidRuntime:E 日志为空，见 `output/unit-review/android/` 和 `output/unit-review/device.log`。清理旧版临时工程的递归删除请求被自动策略拦截，约 2.1 GB 的本地副本仍在 `output/unit-review/baseline/mobile/`。
+
 ### 0.5.4 中桥及两岸，2026 年 12 月 30 日
 
 - `python mobile/Tools/bake_garden.py` 重烘一致。`dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 通过。设置 `STARFALL_RECORD=1` 后执行 `powershell.exe -NoProfile -File mobile/build-android.ps1 -Test`，EditMode 7/7、PlayMode 46/46，Android 构建 0 错误。保留原有 SDK XML 版本、无图形构建探针提示。
@@ -107,13 +122,15 @@
 
 ## 未完成事项与下一步第一条指令
 
-0.5.4 工程、双比例录制、打包和模拟器验收均已完成。本轮无需再补图。后续真机性能和真人平衡验证待具备条件时进行。继续设备验收前核对 `output/bridge-review/device.log` 和实际设备名。
+角色和河面改动、双比例录制和打包已完成。后续如有授权实体设备，先核对 `output/unit-review/device.log` 与 `adb devices -l`，优先测量描边和小兵阴影增加的绘制开销。
 
 1. 如继续设备验收，先执行 `git status --short` 和 `adb devices -l`。本次仅检测到两台模拟器。有明确的授权测试机时，执行 `adb -s <序列号> install -r output/mobile/StarfallArena.apk`，记录设备型号、系统和刷新率。
 2. 用实体手机及 4∶3 平板补测双指走位、快甩、按住点选无效目标、逐风蓄力中断、星宝二次回门、夜刃换位、失焦及反复重开。实测冷启动、延迟、团战帧时间、GC 和内存趋势。模拟器截图与模拟层对象清理不能证明真机 60 FPS 或长期无泄漏。
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+- 角色和河面沿用 0.5.4 / 10。两个无 LightMode 标签的通道会导致只画深色外壳。修复前像素测试报 `Blue Hero missing lit surface`。编辑器返回的标签名会转大写，测试按大小写无关匹配。统计时关闭相机自动渲染，每帧只发一次绘制请求，否则读数会翻倍。旧版独立工程在 Git 忽略的 `output/unit-review/baseline/`，完整对照图在 `output/unit-review/final/`。不要提交输出、临时文件或 APK。
 
 - 中桥及两岸沿用 0.5.4 / 10。仅两张水面纹理和两张透明图集从 RefSupplement 进入运行时。ContactShadowAO、PropTrimAtlas 和 04 只用于烘焙。不要恢复旧的零引用断言。插片深度按 55° 正交视角处理，调整镜头后需重新检验三路、祭坛和技能圈。
 

@@ -1371,7 +1371,7 @@ namespace Starfall.Mobile.Tests
         [UnityTest] public IEnumerator HeroPortraitsReuseBattleMeshes()
         {
             bool record=System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
-            var art=new ArenaArt(game.Garden);
+            var art=new ArenaArt(game.Garden,game.Units,game.EnemyUnits);
             var stage=new GameObject("Hero portraits").transform;
             try
             {
@@ -1382,14 +1382,25 @@ namespace Starfall.Mobile.Tests
                     var parts=first.Root.GetComponentsInChildren<MeshFilter>(true);
                     var copies=second.Root.GetComponentsInChildren<MeshFilter>(true);
                     Assert.AreEqual(parts.Length,copies.Length,name);
+                    var surface = hero.Team == Team.Red ? game.EnemyUnits : game.Units;
                     foreach(var part in parts)
                     {
-                        Assert.AreSame(game.Garden,part.GetComponent<MeshRenderer>().sharedMaterial,name);
+                        var expected = part.transform == first.Root ? game.Garden : surface;
+                        Assert.AreSame(expected,part.GetComponent<MeshRenderer>().sharedMaterial,name);
                         Assert.AreEqual(IndexFormat.UInt16,part.sharedMesh.indexFormat,name);
                     }
                     CollectionAssert.AreEqual(parts.Select(p=>p.sharedMesh),copies.Select(p=>p.sharedMesh),name);
                     Assert.IsTrue(first.Animate(hero,Vector3.zero,Vector3.zero,0,match.Effects));
-                    if (record) Portrait(game.FollowCamera,first.Root.Find("Body"),"heroes/"+name,2);
+                    var body=first.Root.Find("Body");
+                    Color32 ink=surface.GetColor(hero.Team==Team.Red ? "_OutlineWarmColor" : "_OutlineColor");
+                    Portrait(game.FollowCamera,body,record ? "heroes/"+name : null,2,ink);
+                    first.Hit();
+                    first.Animate(hero,Vector3.zero,Vector3.zero,1f/60,match.Effects);
+                    var flash=new MaterialPropertyBlock();
+                    body.GetComponent<Renderer>().GetPropertyBlock(flash);
+                    Assert.Greater(flash.GetFloat("_Flash"),0,name);
+                    first.Animate(hero,Vector3.zero,Vector3.zero,.2f,match.Effects);
+                    Assert.IsFalse(body.GetComponent<Renderer>().HasPropertyBlock(),name);
                 }
                 foreach(HeroId id in System.Enum.GetValues(typeof(HeroId)))
                 {
@@ -1405,7 +1416,7 @@ namespace Starfall.Mobile.Tests
             yield return null;
         }
 
-        static void Portrait(Camera cam,Transform body,string path,float halfHeight=1.82f)
+        static void Portrait(Camera cam,Transform body,string path,float halfHeight=1.82f,Color32? outline=null)
         {
             // Capture the actual posed meshes without the arena, shadow or HUD.
             var parts=body.GetComponentsInChildren<MeshRenderer>(true);
@@ -1414,7 +1425,8 @@ namespace Starfall.Mobile.Tests
             var color=cam.backgroundColor;
             var position=cam.transform.position;
             float size=cam.orthographicSize, aspect=cam.aspect;
-            var rt=RenderTexture.GetTemporary(768,768,24);
+            int sizePx=path==null ? 192 : 768;
+            var rt=RenderTexture.GetTemporary(sizePx,sizePx,24);
             try
             {
                 foreach(var part in parts) part.gameObject.layer=30;
@@ -1425,7 +1437,22 @@ namespace Starfall.Mobile.Tests
                 cam.clearFlags=CameraClearFlags.SolidColor;
                 cam.backgroundColor=Color.magenta;
                 cam.transform.position=body.parent.position+Vector3.up*.94f-cam.transform.forward*32;
-                Save(cam,rt,path);
+                var shot=Capture(cam,rt);
+                try
+                {
+                    if (outline.HasValue)
+                    {
+                        // Two untagged passes can compile cleanly but render only the dark hull.
+                        var pixels=shot.GetPixels32();
+                        int lit=pixels.Count(c=>c.g>100);
+                        Assert.Greater(lit,pixels.Length/100,body.parent.name+" missing lit surface");
+                        var edge=outline.Value;
+                        int ink=pixels.Count(c=>Mathf.Abs(c.r-edge.r)<=1 && Mathf.Abs(c.g-edge.g)<=1 && Mathf.Abs(c.b-edge.b)<=1);
+                        Assert.Greater(ink,20,body.parent.name+" missing outline");
+                    }
+                    if (path!=null) WriteFrame(shot,path);
+                }
+                finally { Object.Destroy(shot); }
             }
             finally
             {
@@ -1807,6 +1834,13 @@ namespace Starfall.Mobile.Tests
 
         static void Save(Camera cam,RenderTexture rt,string name)
         {
+            var shot=Capture(cam,rt);
+            try { WriteFrame(shot,name); }
+            finally { Object.Destroy(shot); }
+        }
+
+        static Texture2D Capture(Camera cam,RenderTexture rt)
+        {
             Canvas.ForceUpdateCanvases();
             var request=new UniversalRenderPipeline.SingleCameraRequest{destination=rt};
             RenderPipeline.SubmitRenderRequest(cam,request);
@@ -1816,9 +1850,13 @@ namespace Starfall.Mobile.Tests
             shot.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
             shot.Apply();
             RenderTexture.active=prev;
+            return shot;
+        }
+
+        static void WriteFrame(Texture2D shot,string name)
+        {
             Directory.CreateDirectory(Path.GetDirectoryName("../output/"+name));
             File.WriteAllBytes("../output/"+name+".png",shot.EncodeToPNG());
-            Object.Destroy(shot);
         }
     }
 }

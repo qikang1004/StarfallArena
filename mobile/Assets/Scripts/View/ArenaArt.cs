@@ -11,13 +11,21 @@ namespace Starfall.Mobile.View
         const int Cream = 0xFFF4D7, White = 0xFFFFFF, Cyan = 0x68F8FF;
         const float Tau = 2 * Mathf.PI;
         readonly Material material;
+        readonly Material unitMaterial;
+        readonly Material unitRedMaterial;
 
         // Only geometry is shared. A new match can supply a different material.
         static readonly Dictionary<(UnitKind, Team), Mesh> Models = new Dictionary<(UnitKind, Team), Mesh>();
         static readonly Dictionary<(Team, HeroId, string), Mesh> HeroParts = new Dictionary<(Team, HeroId, string), Mesh>();
+        static Mesh heroShadow, minionShadow, blueRing, redRing;
         static Mesh[] landscape;
         static Mesh floor;
-        public ArenaArt(Material material) => this.material = material;
+        public ArenaArt(Material material, Material unitMaterial, Material unitRedMaterial)
+        {
+            this.material = material;
+            this.unitMaterial = unitMaterial;
+            this.unitRedMaterial = unitRedMaterial;
+        }
 
         public void CreateMap(Transform parent)
         {
@@ -45,7 +53,7 @@ namespace Starfall.Mobile.View
             if (kind == UnitKind.Hero) return CreateHero(team, parent).Root;
             if (!Models.TryGetValue((kind, team), out Mesh mesh) || !mesh)
             {
-                var b = new Batch();
+                var b = new Batch(kind == UnitKind.Minion);
                 bool red = team == Team.Red;
                 switch (kind)
                 {
@@ -60,8 +68,12 @@ namespace Starfall.Mobile.View
                 }
                 Models[(kind, team)] = mesh = b.Finish(team + " " + kind);
             }
-            return Place(mesh, parent);
+            var model = Place(mesh, parent, kind == UnitKind.Minion ? UnitSurface(team) : material);
+            if (kind == UnitKind.Minion) PlaceContactShadow(ref minionShadow,.5f,model,"Minion shadow");
+            return model;
         }
+
+        Material UnitSurface(Team team) => team == Team.Red ? unitRedMaterial : unitMaterial;
 
         Transform Place(Mesh mesh, Transform parent, Material surface = null)
         {
@@ -77,6 +89,51 @@ namespace Starfall.Mobile.View
             return go.transform;
         }
 
+        Transform PlaceContactShadow(ref Mesh mesh, float size, Transform parent, string name)
+        {
+            if (!mesh)
+            {
+                var batch = new Batch();
+                batch.Shadow(size,true);
+                mesh = batch.Finish(name);
+            }
+            var root = Place(mesh,parent);
+            root.name = name;
+            return root;
+        }
+
+        internal Transform FootRing(Team team, Color tint, Transform parent, Material strokes)
+        {
+            ref Mesh ring = ref (team == Team.Red ? ref redRing : ref blueRing);
+            if (!ring)
+            {
+                const int segments = 40;
+                var batch = new Batch();
+                Color bright = Color.Lerp(tint,Color.white,.58f);
+                Color clear = tint;
+                clear.a = 0;
+                bright.a = .91f;
+                tint.a = .54f;
+                for (int i = 0; i < segments; i++)
+                {
+                    Vector3 d = Radial(i * Tau / segments);
+                    Vector3 p = Vector3.up * .11f;
+                    int a = batch.Vertex(p+d*.66f,Vector3.up,clear);
+                    batch.Vertex(p+d*.76f,Vector3.up,bright);
+                    batch.Vertex(p+d*.82f,Vector3.up,tint);
+                    batch.Vertex(p+d*1.07f,Vector3.up,clear);
+                    int b = (i+1) % segments * 4;
+                    for (int j=0; j<3; ++j)
+                    {
+                        batch.Tri(a+j,b+j,a+j+1);
+                        batch.Tri(a+j+1,b+j,b+j+1);
+                    }
+                }
+                ring = batch.Finish(team+" foot glow");
+            }
+            return Place(ring,parent,strokes);
+        }
+
         static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
         static Vector3 Radial(float angle) => V(Mathf.Cos(angle), 0, Mathf.Sin(angle));
         static Color32 Tint(int rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
@@ -90,6 +147,10 @@ namespace Starfall.Mobile.View
             readonly List<Color32> colors = new List<Color32>();
             readonly List<int> indices = new List<int>();
             List<Vector2> uv;
+            readonly bool unit;
+            byte outline;
+            public Batch(bool unit = false) => this.unit = unit;
+
             Vector3 offset;
             Quaternion facing = Quaternion.identity;
 
@@ -116,6 +177,7 @@ namespace Starfall.Mobile.View
             {
                 points.Add(offset + facing * p);
                 normals.Add(facing * normal);
+                if (unit) color.a = outline;
                 colors.Add(color);
                 return points.Count - 1;
             }
@@ -167,6 +229,8 @@ namespace Starfall.Mobile.View
 
             public void Orb(Vector3 p, float x, float y, float z, int color, int sides = 8, int rows = 5, int bottom = 0)
             {
+                // Unit alpha scales the inverted hull on smooth volumes only. Skip tiny eyes and trim.
+                if (unit) outline = (byte)(255 * Mathf.InverseLerp(.065f,.21f,Mathf.Min(x,y)));
                 Color32 high = Tint(color), low = bottom == 0 ? high : Tint(bottom);
                 int pole = Vertex(p - Vector3.up * y, Vector3.down, low);
                 for (int j = 1; j < rows; j++)
@@ -188,6 +252,7 @@ namespace Starfall.Mobile.View
                 int top = Vertex(p + Vector3.up * y, Vector3.up, high);
                 for (int i = 0; i < sides; i++)
                     Tri(top - sides + i, top, top - sides + (i + 1) % sides);
+                outline = 0;
             }
 
             public void Drum(Vector3 p, float h, float lower, float upper, int color, int sides = 10)
@@ -237,17 +302,18 @@ namespace Starfall.Mobile.View
                 }
             }
 
-            public void Shadow(float size)
+            public void Shadow(float size, bool contact = false)
             {
                 // Alpha zero samples the ground. Tint multiplies the underlying lane, water or moss.
                 Vector3 p = V(.035f, .009f, .025f);
-                int c = Vertex(p, Vector3.up, new Color32(83,101,142,0));
+                int c = Vertex(p, Vector3.up, contact ? new Color32(42,55,84,0) : new Color32(83,101,142,0));
                 const int n = 16;
                 for (int i = 0; i < n; i++)
                 {
                     Vector3 d = Radial(i * Tau / n) * size;
                     d.z *= .78f;
-                    int j = Vertex(p + d * .56f, Vector3.up, new Color32(139,155,186,0));
+                    int j = Vertex(p + d * (contact ? .46f : .56f), Vector3.up,
+                        contact ? new Color32(103,119,154,0) : new Color32(139,155,186,0));
                     Vertex(p + d, Vector3.up, new Color32(255,255,255,0));
                     int k = c + 1 + 2 * ((i + 1) % n);
                     Tri(c, k, j); Tri(j, k, k + 1); Tri(j, k + 1, j + 1);
@@ -259,23 +325,23 @@ namespace Starfall.Mobile.View
         {
             bool red = team == Team.Red;
             // Only the default red Starbud uses the horned rival model.
-            int suit = red ? 0x782952 : 0x2065EF, skin = red ? 0xFF6346 : Cream;
-            int trim = red ? 0x481B41 : 0x183782;
+            int suit = red ? 0x85213E : 0x185FF0, skin = red ? 0xFF6843 : Cream;
+            int trim = red ? 0x46162D : 0x132F77;
             bool alternate = id != HeroId.Starbud;
             Transform Part(string name, Transform joint, Vector3 pivot, System.Action<Batch> build)
             {
                 if (!HeroParts.TryGetValue((team,id,name),out var mesh) || !mesh)
                 {
-                    var batch = new Batch();
+                    var batch = new Batch(true);
                     build(batch);
                     HeroParts[(team,id,name)] = mesh = batch.Finish(name);
                 }
-                var part = Place(mesh,joint);
+                var part = Place(mesh,joint,UnitSurface(team));
                 part.localPosition = pivot;
                 return part;
             }
 
-            var root = Part(team + " Hero",parent,Vector3.zero,batch => batch.Shadow(.75f));
+            var root = PlaceContactShadow(ref heroShadow,.79f,parent,team + " Hero");
             if (id == HeroId.Gale) return GaleHero(root,red,Part);
             if (alternate) (suit, skin, trim) = HeroPalette(id);
             var body = Part("Body",root,Vector3.zero,batch =>
@@ -433,20 +499,20 @@ namespace Starfall.Mobile.View
 
         static void Minion(Batch b, bool red)
         {
-            int cloth = red ? Red : Blue, shine = red ? 0xFFEF87 : Cyan;
-            b.Shadow(.48f);
-            b.Orb(V(0,.313f,0), .29f,.232f,.23f, Ink, 7, 4);
+            int cloth = red ? 0xFF4951 : 0x287FFF, shade = red ? 0x771939 : 0x102D83;
+            int shine = red ? 0xFFF49F : 0x94FFFF;
+            b.Orb(V(0,.313f,0), .29f,.232f,.23f, shade, 7, 4, Ink);
             for (int s = -1; s <= 1; s += 2)
                 b.Orb(V(.163f*s,.117f,-.094f), .129f,.117f,.166f, cloth, 6, 4);
             b.Orb(V(-.302f,.356f,-.22f), .17f,.194f,.088f, Gold, 8, 4);
             b.Orb(V(-.302f,.371f,-.251f), .137f,.157f,.079f, cloth, 8, 4);
-            b.Stem(V(.377f,.367f,-.17f), V(.565f,.893f,-.16f), .085f,.024f, 0xEAFBFF, 4);
+            b.Stem(V(.377f,.367f,-.17f), V(.565f,.893f,-.16f), .085f,.024f, 0xF3FFFF, 4);
             b.Stem(V(.266f,.45f,-.17f), V(.535f,.354f,-.17f), .044f,.044f, Gold, 4);
             b.FaceCamera(V(0,.61f,0), 42);
-            b.Orb(Vector3.zero, .375f,.344f,.338f, cloth, 10, 6);
+            b.Orb(Vector3.zero, .375f,.344f,.338f, cloth, 10, 6, shade);
             b.Orb(V(0,-.012f,-.179f), .322f,.25f,.207f, Ink, 10, 6);
-            b.Orb(V(0,.168f,-.22f), .339f,.051f,.161f, Gold, 8, 4);
-            b.Stem(V(0,.24f,0), V(-.075f,.528f,.027f), .174f,0, red ? 0xFF982B : 0x40DFFA);
+            b.Orb(V(0,.168f,-.22f), .339f,.051f,.161f, 0xFFE268, 8, 4, Gold);
+            b.Stem(V(0,.24f,0), V(-.075f,.528f,.027f), .174f,0, red ? 0xFFAC38 : 0x51EDFF);
             for (int s = -1; s <= 1; s += 2)
                 b.Orb(V(s*.1f,-.01f,-.377f), .044f,.088f,.026f, shine, 6, 4);
         }

@@ -28,7 +28,8 @@ namespace Starfall.Mobile.View
         readonly List<Unit> stale = new List<Unit>(48);
         readonly Dictionary<(UnitKind,Team),Stack<Actor>> reserves = new Dictionary<(UnitKind,Team),Stack<Actor>>();
         readonly MaterialPropertyBlock flash = new MaterialPropertyBlock();
-        readonly LineRenderer hero, opponent, focus, range, path, end, dashArrow, outline;
+        readonly Transform hero, opponent;
+        readonly LineRenderer focus, range, path, end, dashArrow, outline;
         readonly DamageNumbers numbers;
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         int frame;
@@ -42,11 +43,11 @@ namespace Starfall.Mobile.View
             driver = owner;
             camera = owner.FollowCamera;
             world = new GameObject("Battle World").transform;
-            art = new ArenaArt(owner.Garden);
+            art = new ArenaArt(owner.Garden, owner.Units, owner.EnemyUnits);
             art.CreateMap(world);
             numbers = new DamageNumbers(owner.Hud);
-            hero = Stroke("Player ring",true,.067f);
-            opponent = Stroke("Rival ring",true,.081f);
+            hero = art.FootRing(Team.Blue,HudKit.Aqua,world,driver.Strokes);
+            opponent = art.FootRing(Team.Red,HudKit.Coral,world,driver.Strokes);
             focus = Stroke("Target ring",true,.08f);
             range = Stroke("Skill range",true,.052f);
             path = Stroke("Aim path",false,.17f);
@@ -267,11 +268,12 @@ namespace Starfall.Mobile.View
         {
             var router = driver.Router;
             var target = router.Pending.HasValue ? router.AimTarget : driver.Locked;
-            hero.enabled = p.IsAlive;
-            if (hero.enabled) Ring(hero,actors[p].Model.position,.98f,HudKit.Aqua);
-            var rival=driver.Simulation.Bot;
-            opponent.enabled = rival.IsAlive;
-            if (opponent.enabled) Ring(opponent,actors[rival].Model.position,.98f,HudKit.Coral);
+            // Selection has its own gold ring. Keep the team colour underneath it.
+            var rival = driver.Simulation.Bot;
+            hero.gameObject.SetActive(p.IsAlive);
+            opponent.gameObject.SetActive(rival.IsAlive);
+            hero.position = actors[p].Model.position;
+            opponent.position = actors[rival].Model.position;
             range.enabled = path.enabled = end.enabled = dashArrow.enabled = outline.enabled = false;
             if (!p.IsAlive || !router.Pending.HasValue)
             {

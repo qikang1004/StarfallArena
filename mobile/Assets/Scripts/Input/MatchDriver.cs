@@ -10,7 +10,7 @@ namespace Starfall.Mobile.Input
     public sealed class MatchDriver : MonoBehaviour
     {
         public Camera FollowCamera;
-        public Material Garden, Strokes;
+        public Material Garden, Strokes, Units, EnemyUnits;
         public MobileInputRouter Router;
         public MobileHud Hud;
         public VirtualJoystick Stick => Hud.Stick;
