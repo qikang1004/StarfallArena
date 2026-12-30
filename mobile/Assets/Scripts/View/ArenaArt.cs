@@ -576,11 +576,14 @@ namespace Starfall.Mobile.View
             void Garden()
             {
                 // Reflect into one quadrant to keep all lane and camp clearances identical.
-                for (int i = 0; i < 1450; i++)
+                // The baked verge already contains ground cover. Keep sparse raised
+                // tufts, flowers and stones for depth, away from the painted groves.
+                for (int i = 0; i < 740; i++)
                 {
                     Vector3 p = V(Range(-29,29),Range(-.065f,-.058f),Range(-21,21));
                     float x = Mathf.Abs(p.x), z = Mathf.Abs(p.z);
-                    if (x < 2.98f || z < 2.38f || (x < 17 && Mathf.Abs(z-14) < 2.5f) ||
+                    if (x < 3.7f || z < 2.38f || z > 17.5f || (x < 17 && Mathf.Abs(z-14) < 2.5f) ||
+                        (x > 12 && x < 17 && z > 5 && z < 10) || (x > 21 && z > 8) ||
                         (x > 14 && Mathf.Abs(14*(x-25)+9*z) < 43) ||
                         (x-25)*(x-25)+z*z < 16 || (x-9)*(x-9)+(z-7)*(z-7) < 6.6f) continue;
                     Batch b = At(p);

@@ -55,6 +55,42 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(TextureImporterFormat.ETC2_RGBA8, android.format);
         }
 
+        [Test] public void GardenPaintKeepsCrossingsDryAndRiverOpen()
+        {
+            // Read the source PNG to test the mask without enabling CPU readback on devices.
+            var image = new Texture2D(2,2);
+            try
+            {
+                Assert.IsTrue(image.LoadImage(System.IO.File.ReadAllBytes("Assets/Art/GardenFloor.png")));
+                var pixels = image.GetPixels32();
+                Color32 At(int x, int z) => pixels[(image.height/2 + z)*image.width + image.width/2 + x];
+                const int scale = 32;
+                foreach (int lane in new[] { -14, 0, 14 })
+                {
+                    for (int z = -2*scale; z < 2*scale; z++)
+                    for (int x = -3*scale; x < 3*scale; x++)
+                        if (At(x,lane*scale+z).a != 255)
+                            Assert.Fail($"Moving water on bridge at pixel offset {x}, {lane*scale+z}");
+                }
+                foreach (int side in new[] { -1, 1 })
+                {
+                    Assert.AreEqual(255,At(0,side*9*scale).a,"River camp");
+                    for (int z = 3*scale; z <= 20*scale; z++)
+                    {
+                        if (Mathf.Abs(z-9*scale) < 2.5f*scale || Mathf.Abs(z-14*scale) < 2.5f*scale)
+                            continue;
+                        for (int x = -scale; x <= scale; x++)
+                            if (At(x,side*z).a != 63)
+                                Assert.Fail($"Blocked river at pixel offset {x}, {side*z}");
+                    }
+                }
+                Assert.IsFalse(AssetDatabase.GetDependencies("Assets/Scenes/Main.unity")
+                    .Any(path => path.StartsWith("Assets/Art/RefSupplement/")),
+                    "Only the baked map should be referenced by the scene");
+            }
+            finally { Object.DestroyImmediate(image); }
+        }
+
         [Test] public void AllLanesSpawnAndAnIdlePlayerLosesTheirCrystal()
         {
             var m = new MatchSimulation();

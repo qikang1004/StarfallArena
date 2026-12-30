@@ -97,7 +97,7 @@ namespace Starfall.Mobile.Editor
             GraphicsSettings.defaultRenderPipeline = pipeline;
             PlayerSettings.companyName = "Starfall Studio";
             PlayerSettings.productName = "星辉峡谷";
-            PlayerSettings.bundleVersion = "0.5.3";
+            PlayerSettings.bundleVersion = "0.5.4";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
@@ -109,7 +109,7 @@ namespace Starfall.Mobile.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel23;
             PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)35;
-            PlayerSettings.Android.bundleVersionCode = 9;
+            PlayerSettings.Android.bundleVersionCode = 10;
             PlayerSettings.Android.buildApkPerCpuArchitecture = false;
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
