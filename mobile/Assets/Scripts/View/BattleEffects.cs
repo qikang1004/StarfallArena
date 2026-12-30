@@ -38,7 +38,7 @@ namespace Starfall.Mobile.View
             this.simulation=simulation;
             this.view=view;
             this.source = source;
-            mesh = new SpellMesh(parent,transparent);
+            mesh = new SpellMesh(parent,transparent,view.GroundStrokes);
             if (source && (sounds == null || !sounds[0]))
                 sounds = new[] { Tone("Tap",280,112,.09f), Tone("Strike",710,265,.13f),
                     Tone("Death",442,82,.46f), Tone("Bolt",650,1480,.22f),
@@ -242,9 +242,9 @@ namespace Starfall.Mobile.View
             var center = At(listener,.12f);
             float fraction = Mathf.Clamp01(remaining/MatchSimulation.RecallDuration);
             var color = Tint(Team.Blue);
-            mesh.Band(center,1.31f,1.46f,Color.white,color,true);
-            mesh.Band(center,1.46f,1.95f,Fade(color,.72f),Fade(color,0),true);
-            mesh.Band(center,1.48f+fraction,1.56f+fraction,Gold,Lemon,true);
+            mesh.Band(center,1.31f,1.46f,Color.white,color,StrokePlane.Ground);
+            mesh.Band(center,1.46f,1.95f,Fade(color,.72f),Fade(color,0),StrokePlane.Ground);
+            mesh.Band(center,1.48f+fraction,1.56f+fraction,Gold,Lemon,StrokePlane.Ground);
             for (int index = 0; index < 5; index++)
             {
                 float rise = 1-(remaining+index*.2f)%1;
@@ -419,7 +419,7 @@ namespace Starfall.Mobile.View
                 }
             }
             Vector3 launch = effect.start-Vector3.up;
-            mesh.Band(launch,.47f+progress,1.17f+.38f*progress,Fade(effect.shade,0),Fade(effect.color,remain),true);
+            mesh.Band(launch,.47f+progress,1.17f+.38f*progress,Fade(effect.shade,0),Fade(effect.color,remain),StrokePlane.HorizontalEffect);
             Sparks(effect.end+Foreground,1.2f,progress,8,effect.color);
         }
 
@@ -432,7 +432,7 @@ namespace Starfall.Mobile.View
             Color energy = star ? Gold : effect.color;
             float heat = Mathf.Clamp01(1-effect.age/.14f);
             // The fixed outer edge marks the actual burst. The travelling wave dies inside it.
-            mesh.Band(center,reach-.15f,reach,Fade(effect.shade,remain),Fade(effect.color,remain),true);
+            mesh.Band(center,reach-.15f,reach,Fade(effect.shade,remain),Fade(effect.color,remain),StrokePlane.HorizontalEffect);
             mesh.Stamp(Brush.Glow,center,Vector3.right*reach,Vector3.forward*reach,Fade(energy,.87f*remain*remain));
             float front = reach*(1-.82f*remain*remain*remain*remain);
             float width = .16f*reach*remain;

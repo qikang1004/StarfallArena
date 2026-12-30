@@ -1333,7 +1333,8 @@ namespace Starfall.Mobile.Tests
             {
                 // The two ends of the charged shaft are two pairs of vertices in the VFX batch.
                 var vertices=mesh.vertices;
-                var tip=body.TransformPoint(.68f,.72f,0)-game.FollowCamera.transform.forward*1.65f
+                float paintingScale=body.GetComponent<MeshFilter>().sharedMesh.bounds.size.x/2.40f;
+                var tip=body.TransformPoint(new Vector3(.68f,.72f,0)*paintingScale)-game.FollowCamera.transform.forward*1.65f
                     +Vector3.right*Mathf.Lerp(.66f,.39f,p.Charge);
                 var tail=tip-Vector3.right*(.85f+.48f*p.Charge);
                 for (int i=0;i+3<vertices.Length;++i)
@@ -1480,7 +1481,15 @@ namespace Starfall.Mobile.Tests
                     CollectionAssert.AreEqual(parts.Select(p=>p.sharedMesh),copies.Select(p=>p.sharedMesh),name);
                     Assert.IsTrue(first.Animate(hero,Vector3.zero,Vector3.zero,0,match.Effects));
                     var body=first.Root.Find("Body");
-                    Assert.AreEqual(4,body.GetComponent<MeshFilter>().sharedMesh.vertexCount);
+                    var card=body.GetComponent<MeshFilter>().sharedMesh;
+                    Assert.AreEqual(4,card.vertexCount);
+                    float original=hero.Id switch
+                    {
+                        HeroId.Starbud or HeroId.Tide => 2.36f, HeroId.Ember => 2.56f, _ => 2.40f
+                    };
+                    Assert.That(card.bounds.size.x/original,Is.InRange(1.12f,1.18f),name);
+                    Assert.AreEqual(0,card.bounds.min.y,.0001f,name);
+                    Assert.AreEqual(Color.white,surface.GetColor("_Tint"),name);
                     Portrait(game.FollowCamera,body,record ? "heroes/"+name : null,2);
                     first.Hit();
                     first.Animate(hero,Vector3.zero,Vector3.zero,1f/60,match.Effects);
@@ -1844,6 +1853,7 @@ namespace Starfall.Mobile.Tests
                 yield return null;
                 var arrow=GameObject.Find("Dash direction").GetComponent<LineRenderer>();
                 Assert.IsTrue(arrow.enabled && !game.Router.Cancelling);
+                Assert.That(GameObject.Find("Aim path").GetComponent<LineRenderer>().startColor.a,Is.InRange(.7f,.9f));
                 Assert.AreEqual(game.Router.Destination().Y,arrow.GetPosition(1).z,.001f);
                 var guide=GameObject.Find("Skill guide").GetComponent<RectTransform>();
                 var lowerEdge=cam.WorldToScreenPoint(guide.TransformPoint(new Vector3(0,guide.rect.yMin,0)));

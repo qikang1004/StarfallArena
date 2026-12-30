@@ -16,6 +16,7 @@ namespace Starfall.Mobile.View
         static readonly Dictionary<(UnitKind,Team),Mesh> Models = new Dictionary<(UnitKind,Team),Mesh>();
         static readonly Dictionary<(UnitKind,HeroId,Team),Mesh> Cards = new Dictionary<(UnitKind,HeroId,Team),Mesh>();
         internal static readonly Quaternion CameraPlane = Quaternion.Euler(55,0,0);
+        internal const float GaleScale = 1.14f;
         internal enum FootTile { Blue, Red, Gold, Shadow }
         static readonly Mesh[] FootMeshes = new Mesh[4];
         readonly Material footMaterial = Resources.Load<Material>("UnitFootRings");
@@ -72,12 +73,12 @@ namespace Starfall.Mobile.View
                 UnitKind.Base => (red ? "core_red" : "core_blue",3.34f,256,494),
                 _ => id switch
                 {
-                    HeroId.Starbud => red ? ("hero_flamehorn",2.36f,292,490) : ("hero_starbud",2.36f,211,490),
-                    HeroId.Ember => ("hero_ember",2.56f,252,490),
-                    HeroId.Gale => ("hero_gale",2.40f,261,490),
-                    HeroId.Tide => ("hero_tide",2.36f,238,490),
-                    HeroId.Moss => ("hero_moss",2.40f,262,490),
-                    HeroId.Dusk => ("hero_dusk",2.40f,238,490),
+                    HeroId.Starbud => red ? ("hero_flamehorn",2.70f,292,490) : ("hero_starbud",2.76f,211,490),
+                    HeroId.Ember => ("hero_ember",3.00f,252,490),
+                    HeroId.Gale => ("hero_gale",2.40f*GaleScale,261,490),
+                    HeroId.Tide => ("hero_tide",2.74f,238,490),
+                    HeroId.Moss => ("hero_moss",2.72f,262,490),
+                    HeroId.Dusk => ("hero_dusk",2.76f,238,490),
                     _ => throw new System.ArgumentOutOfRangeException(nameof(id))
                 }
             };
@@ -87,6 +88,7 @@ namespace Starfall.Mobile.View
                 if (!texture) throw new System.InvalidOperationException("Missing unit painting: "+name);
                 // The template and texture are shared assets. Only one material per painting per match.
                 paintings[name] = surface = new Material(spriteTemplate) { name = name, mainTexture = texture };
+                if (name == "minion_red") surface.SetColor("_Tint",new Color(1.12f,1,.96f,1));
             }
             var key = (kind,id,team);
             if (!Cards.TryGetValue(key,out var mesh) || !mesh)

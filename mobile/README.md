@@ -64,6 +64,12 @@ For Gale W and Dusk R, you can also hold the skill and tap a target with the oth
 
 同配置重建的 Android Debug 签名 ARM64 测试包由 30,900,453 增至 31,064,555 字节。CoreHarness、EditMode 8/8 和 PlayMode 51/51 通过。522 张战斗与动作帧未检出错误洋红。录制输出位于 `output/unit-review/`，包含 `battle-*`、`bridge-*`、`base-*`、`river-*`、`depth/` 和 `motion/`。前后对比图与本次测量记录位于 `output/sprite25d/`。在 API 36 模拟器 `starfall_combat` 上核对了安装包 SHA-256，并验证选角、夜刃 Q、暂停和重开。实体设备的团战帧时间、GC 和连续重开内存尚未测量。
 
+### 中桥立绘与技能分层
+
+七张英雄立绘沿原脚底支点放大 13.3%–17.2%，逐风的弓握点随立绘缩放。血条和头顶标记单独抬高，点选高度不变。两队小兵均保持 1.10 的卡片宽度，仅 `minion_red` 的共享材质使用 `_Tint = (1.12, 1, 0.96, 1)`，着色器为亮部保留过渡。
+
+[BattleView](Assets/Scripts/View/BattleView.cs) 让瞄准线和地面范围共用队列 2992，位于脚环 2990 与立绘 2995 之间。[SpellMesh](Assets/Scripts/View/SpellMesh.cs) 的两个子网格共用顶点，受击、挥砍、落星和箭雨保留在 3000。以 `2f39a01` 为基线，同一中桥录制的绘制调用在手机上由 68 增至 69，在平板上由 64 增至 65，顶点数均不变。录制时可对照 `output/unit-review/depth/guide.png` 和 `combat.png` 检查同一条线在两个队列中的遮挡。
+
 ## 中桥与三路战场 · 0.5.4 地图基线
 
 [补充原图](Assets/Art/RefSupplement/) 由用户提供，用于本项目，未附单独再分发许可。沿用 `gpt-image/Vibrant Fantasy MOBA Battlefield.png` 的暖米石路、碧蓝河心、深青岸影与金色桥饰。保留 55° 正交镜头、三路兵线、营地、塔、基地和出生点。只有下表中的两张水面图与两张插片图集随 [地表](Assets/Art/GardenFloor.png) 加载。

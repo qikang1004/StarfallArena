@@ -53,8 +53,8 @@ namespace Starfall.Mobile.View
             mesh.Ribbon(tail,tip,.045f,energy);
             mesh.Streak(tip-axis*.25f,tip,.12f,Lemon,1);
             float sweep=Tau*charge;
-            mesh.Arc(pivot,1.16f,1.30f,0,sweep,Pine,energy);
-            mesh.Arc(pivot,1.25f,1.29f,0,sweep,energy,Lemon);
+            mesh.Arc(pivot,1.16f,1.30f,0,sweep,Pine,energy,underUnits:true);
+            mesh.Arc(pivot,1.25f,1.29f,0,sweep,energy,Lemon,underUnits:true);
 
             // Each wisp narrows and accelerates towards the moving arrowhead.
             for(int i=0;i<3;i++)
@@ -93,7 +93,7 @@ namespace Starfall.Mobile.View
             float open=Mathf.SmoothStep(0,1,age/.23f);
             var center=view.MarkPosition(target)+Front*.42f+ScreenUp*(.1f+.04f*Mathf.Sin(time*5));
             Color edge=hero.Team==Team.Red ? Tint(Team.Red) : light;
-            mesh.Band(ring,r-.09f,r,edge,dark,true);
+            mesh.Band(ring,r-.09f,r,edge,dark,StrokePlane.Ground);
             Glow(center,.61f,Fade(edge,.48f));
             for(int s=-1;s<=1;s+=2)
             {
@@ -106,7 +106,7 @@ namespace Starfall.Mobile.View
                     Feather(joint-ScreenUp*(.06f*j),tip,.18f, j==0 ? Lemon : edge,s);
                 }
                 float angle=(s==1 ? 0 : Mathf.PI)+time*1.57f;
-                mesh.Arc(ring,r+.06f,r+.18f,angle-.64f,angle+.64f,Fade(edge,.16f),edge);
+                mesh.Arc(ring,r+.06f,r+.18f,angle-.64f,angle+.64f,Fade(edge,.16f),edge,underUnits:true);
             }
             mesh.Star(center,.32f,Mathf.PI*.5f,Gold,Pine,2);
             Flash(center,.23f,.2f,Lemon);
@@ -228,16 +228,16 @@ namespace Starfall.Mobile.View
             Color rim=hostile ? Tint(Team.Red) : light;
             Color tint=final ? Honey : hostile ? rim : Jade;
             // Keep tracking range quiet. Only the inner ring is the next damage area.
-            mesh.Band(area,e.Radius-.08f,e.Radius,Fade(dark,.74f),rim,true);
+            mesh.Band(area,e.Radius-.08f,e.Radius,Fade(dark,.74f),rim,StrokePlane.Ground);
             for(int i=0;i<8;i++)
             {
                 float a=i*Tau/8+e.Age*.33f;
-                mesh.Arc(area,e.Radius-.24f,e.Radius-.09f,a,a+.39f,Fade(rim,0),Fade(rim,.74f));
+                mesh.Arc(area,e.Radius-.24f,e.Radius-.09f,a,a+.39f,Fade(rim,0),Fade(rim,.74f),underUnits:true);
             }
             float left=Mathf.Clamp01((e.Next-e.Age)/(e.Count==0 ? MobileHero.FirstVolley : MobileHero.VolleyInterval));
-            mesh.Band(focus,0,r,Fade(dark,.04f),Fade(dark,.46f),true);
-            mesh.Band(focus,r-.14f,r,tint,hostile ? Shade(Team.Red) : Lemon,true);
-            mesh.Band(focus,r-.12f-r*.28f*left,r-.1f,Fade(tint,0),Fade(tint,.65f),true);
+            mesh.Band(focus,0,r,Fade(dark,.04f),Fade(dark,.46f),StrokePlane.Ground);
+            mesh.Band(focus,r-.14f,r,tint,hostile ? Shade(Team.Red) : Lemon,StrokePlane.Ground);
+            mesh.Band(focus,r-.12f-r*.28f*left,r-.1f,Fade(tint,0),Fade(tint,.65f),StrokePlane.Ground);
             var fall=new Vector3(.76f,4.8f,1.58f);
             for(int i=0;i<7;i++)
             {
@@ -258,7 +258,7 @@ namespace Starfall.Mobile.View
             float left=1-f, r=effect.size;
             float sweep=r*(1-left*left);
             var tint=final ? Honey : effect.caster.Team==Team.Red ? Tint(Team.Red) : Jade;
-            mesh.Band(center,Mathf.Max(0,sweep-.48f*left),sweep,Fade(tint,0),Fade(Lemon,left),true);
+            mesh.Band(center,Mathf.Max(0,sweep-.48f*left),sweep,Fade(tint,0),Fade(Lemon,left),StrokePlane.HorizontalEffect);
             for(int i=0;i<7;i++)
             {
                 var spot=Landing(center,r,i);

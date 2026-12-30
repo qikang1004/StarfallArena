@@ -58,10 +58,10 @@ namespace Starfall.Mobile.View
 
         void GroundRing(Vector3 center,float r,Color light,Color dark,Team team)
         {
-            mesh.Band(center,0,r,Fade(dark,.08f),Fade(dark,.32f),true);
-            mesh.Band(center,r-.24f,r+.05f,Fade(dark,0),dark,true);
-            mesh.Band(center,r-.1f,r,Lemon,light,true);
-            if(team==Team.Red) mesh.Band(center,r+.05f,r+.15f,Tint(team),Fade(Tint(team),.35f),true);
+            mesh.Band(center,0,r,Fade(dark,.08f),Fade(dark,.32f),StrokePlane.Ground);
+            mesh.Band(center,r-.24f,r+.05f,Fade(dark,0),dark,StrokePlane.Ground);
+            mesh.Band(center,r-.1f,r,Lemon,light,StrokePlane.Ground);
+            if(team==Team.Red) mesh.Band(center,r+.05f,r+.15f,Tint(team),Fade(Tint(team),.35f),StrokePlane.Ground);
         }
 
         void Constellation(SkillEffect e,Color light,Color dark)
@@ -73,13 +73,13 @@ namespace Starfall.Mobile.View
                 float angle=i*Tau/5+e.Age*.42f;
                 var entry=center+Direction(Vector3.forward,angle)*(e.Radius-.18f);
                 var to=center+Direction(Vector3.forward,angle+Tau*.4f)*(e.Radius-.18f);
-                mesh.Ribbon(entry,to,.04f,Fade(Gold,.76f),true);
-                mesh.Star(entry,.23f,1.57f,Lemon,Gold);
+                mesh.Ribbon(entry,to,.04f,Fade(Gold,.76f),StrokePlane.Ground);
+                mesh.Star(entry,.23f,1.57f,Lemon,Gold,underUnits:true);
             }
             var aim=At(e.Focus,.17f);
             float left=Mathf.Clamp01((e.Next-e.Age)/.44f);
             float radius=e.Count==3 ? e.Radius : MobileHero.StarImpactRadius;
-            mesh.Band(aim,radius-.1f,radius,Fade(Amber,.85f),Lemon,true);
+            mesh.Band(aim,radius-.1f,radius,Fade(Amber,.85f),Lemon,StrokePlane.Ground);
             // Each incoming star accelerates into the focus announced by the simulation.
             var offset=new Vector3(1.54f,6.3f,1.1f);
             float fall=1-left, alpha=Mathf.Clamp01(fall*5);
@@ -101,13 +101,13 @@ namespace Starfall.Mobile.View
             var axis=Vector3.Cross(Vector3.up,dir);
             float r=e.Radius;
             float bearing=Mathf.Atan2(dir.z,dir.x);
-            mesh.Ribbon(a,b,r*2,Fade(dark,.37f),true);
+            mesh.Ribbon(a,b,r*2,Fade(dark,.37f),StrokePlane.Ground);
             for(int i=-1;i<=1;i+=2)
             {
                 var side=axis*(i*r);
-                mesh.Ribbon(a+side,b+side,.09f,light,true);
+                mesh.Ribbon(a+side,b+side,.09f,light,StrokePlane.Ground);
                 float f=bearing+(i==1 ? 0 : Mathf.PI);
-                mesh.Arc(i==1 ? b : a,0,r,f-Mathf.PI/2,f+Mathf.PI/2,Fade(dark,.37f),Fade(light,.46f));
+                mesh.Arc(i==1 ? b : a,0,r,f-Mathf.PI/2,f+Mathf.PI/2,Fade(dark,.37f),Fade(light,.46f),underUnits:true);
             }
             for(int j=0;j<15;j++)
             {
@@ -123,7 +123,7 @@ namespace Starfall.Mobile.View
                 else
                 {
                     mesh.Streak(tip-dir*1.12f,tip,.24f,light);
-                    for(int k=-1;k<=1;k+=2) mesh.Ribbon(tip-dir*.29f+axis*(k*.19f),tip,.072f,Lemon,true);
+                    for(int k=-1;k<=1;k+=2) mesh.Ribbon(tip-dir*.29f+axis*(k*.19f),tip,.072f,Lemon,StrokePlane.HorizontalEffect);
                 }
             }
         }
@@ -145,12 +145,12 @@ namespace Starfall.Mobile.View
                         float t=(i+1)/17f;
                         var p=center+Direction(Vector3.forward,angle+t*3.4f)*(t*r*.94f);
                         p.y+=.28f*(1-t);
-                        mesh.Ribbon(before,p,.055f+.3f*t,Fade(light,1-t*.66f),true);
+                        mesh.Ribbon(before,p,.055f+.3f*t,Fade(light,1-t*.66f),StrokePlane.HorizontalEffect);
                         if(i==12) mesh.Halo(p,.19f,Lemon);
                         before=p;
                     }
                 }
-                mesh.Band(center,.15f,.55f,dark,Lemon,true);
+                mesh.Band(center,.15f,.55f,dark,Lemon,StrokePlane.HorizontalEffect);
                 return;
             }
             for(int i=0;i<6;i++)
@@ -161,7 +161,7 @@ namespace Starfall.Mobile.View
                 else mesh.Band(bubble,.1f,.16f,Fade(Lemon,1-phase),light);
             }
             float ripple=r*Mathf.Repeat(e.Age*1.7f,1);
-            mesh.Band(center,Mathf.Max(0,ripple-.12f),ripple,Fade(light,0),Fade(Lemon,.72f),true);
+            mesh.Band(center,Mathf.Max(0,ripple-.12f),ripple,Fade(light,0),Fade(Lemon,.72f),StrokePlane.Ground);
         }
 
         void Lock(SkillEffect e,Color light,Color dark)
@@ -171,7 +171,7 @@ namespace Starfall.Mobile.View
             var center=At(hunt && e.Target!=null ? e.Target.Position : e.End,.13f);
             GroundRing(center,e.Radius,light,dark,e.Owner.Team);
             float r=e.Radius*(1-progress);
-            mesh.Band(center,Mathf.Max(0,r-.16f),r,Lemon,light,true);
+            mesh.Band(center,Mathf.Max(0,r-.16f),r,Lemon,light,StrokePlane.Ground);
             if(hunt)
             {
                 var pivot=center+Foreground*2+Vector3.up;
@@ -196,7 +196,7 @@ namespace Starfall.Mobile.View
             {
                 float progress=distance/Mathf.Max(.01f,Vec2.Distance(e.Start,e.End));
                 tip+=Vector3.up*(2.3f*Mathf.Sin(progress*Mathf.PI));
-                mesh.Band(At(e.End,.13f),e.Radius-.11f,e.Radius,light,Lemon,true);
+                mesh.Band(At(e.End,.13f),e.Radius-.11f,e.Radius,light,Lemon,StrokePlane.Ground);
                 mesh.Band(tip,0,.5f,new Color(.99f,.83f,.55f),dark);
                 for(int i=0;i<6;i++)
                 {
@@ -210,7 +210,7 @@ namespace Starfall.Mobile.View
             switch(e.Kind)
             {
                 case EffectKind.Fox:
-                    mesh.Band(At(e.End,.14f),e.Radius-.1f,e.Radius,light,Lemon,true);
+                    mesh.Band(At(e.End,.14f),e.Radius-.1f,e.Radius,light,Lemon,StrokePlane.Ground);
                     for(int i=-4;i<=4;i++)
                     {
                         var tail=Direction(ScreenUp,angle+i*.25f);
@@ -255,9 +255,9 @@ namespace Starfall.Mobile.View
                 for(int i=0;i<3;i++)
                 {
                     float a=t*2.8f+i*Tau/3;
-                    mesh.Star(portal+Direction(Vector3.forward,a)*.73f,.25f,a,Lemon,Gold);
+                    mesh.Star(portal+Direction(Vector3.forward,a)*.73f,.25f,a,Lemon,Gold,underUnits:true);
                 }
-                mesh.Arc(portal,1.12f,1.25f,0,Tau*hero.ReturnTime/hero.Strength(Ability.E),Gold,Lemon);
+                mesh.Arc(portal,1.12f,1.25f,0,Tau*hero.ReturnTime/hero.Strength(Ability.E),Gold,Lemon,underUnits:true);
             }
             if(hero.Id==HeroId.Gale)
             {
@@ -286,7 +286,7 @@ namespace Starfall.Mobile.View
             if(marked==null || !marked.IsAlive) return;
             var tag=At(marked.Position,.12f);
             float radius=marked.Radius+.47f;
-            mesh.Band(tag,radius-.09f,radius,light,dark,true);
+            mesh.Band(tag,radius-.09f,radius,light,dark,StrokePlane.Ground);
             bool weak=hero.Id==HeroId.Dusk && hero.Energy==hero.MaxEnergy;
             var color=weak ? Gold : light;
             for(int i=0;i<4;i++)
@@ -314,15 +314,15 @@ namespace Starfall.Mobile.View
                 for(int i=0;i<5;i++)
                 {
                     float angle=Tau*i/5+t*.51f;
-                    mesh.Arc(center,r-.065f,r,angle,angle+.56f,Fade(Gold,.79f),Fade(Lemon,.84f));
+                    mesh.Arc(center,r-.065f,r,angle,angle+.56f,Fade(Gold,.79f),Fade(Lemon,.84f),underUnits:true);
                 }
-                mesh.Arc(center,1.17f,1.26f,0,Tau*u.Hp/u.MaxHp,Tint(u.Team),Tint(u.Team));
-                mesh.Arc(center,1.29f,1.34f,0,Tau*u.Remaining/u.Lifetime,Gold,Lemon);
+                mesh.Arc(center,1.17f,1.26f,0,Tau*u.Hp/u.MaxHp,Tint(u.Team),Tint(u.Team),underUnits:true);
+                mesh.Arc(center,1.29f,1.34f,0,Tau*u.Remaining/u.Lifetime,Gold,Lemon,underUnits:true);
                 mesh.Halo(center+Vector3.up*.84f,.98f,Fade(light,.58f));
             }
             else
             {
-                mesh.Band(center,.69f,.91f,dark,light,true);
+                mesh.Band(center,.69f,.91f,dark,light,StrokePlane.Ground);
                 for(int i=0;i<4;i++)
                 {
                     float phase=Mathf.Repeat(i*.25f+t*.82f,1);
@@ -338,7 +338,7 @@ namespace Starfall.Mobile.View
             float r=unit.Radius+.37f;
             if(unit.IsRooted)
             {
-                mesh.Band(center,r-.13f,r,Gold,Mint,true);
+                mesh.Band(center,r-.13f,r,Gold,Mint,StrokePlane.Ground);
                 for(int i=0;i<6;i++)
                 {
                     var dir=Direction(Vector3.forward,i*Tau/6);
@@ -349,7 +349,7 @@ namespace Starfall.Mobile.View
                 for(int i=0;i<3;i++)
                 {
                     float a=simulation.Time*5+i*Tau/3;
-                    mesh.Arc(center,r-.16f,r,a,a+1.2f,Fade(Mint,0),Color.cyan);
+                    mesh.Arc(center,r-.16f,r,a,a+1.2f,Fade(Mint,0),Color.cyan,underUnits:true);
                 }
             if(unit.Burning)
             {

@@ -12,6 +12,7 @@ namespace Starfall.Mobile.View
         readonly List<Vector3> uv = new List<Vector3>(8192);
         readonly List<Color32> colors = new List<Color32>(8192);
         readonly List<int> triangles = new List<int>(24576);
+        readonly List<int> groundTriangles = new List<int>(4096);
         readonly Mesh mesh;
         readonly MeshRenderer renderer;
         const int Segments = 40;
@@ -24,7 +25,7 @@ namespace Starfall.Mobile.View
                 circle[index] = Direction(ScreenUp, index * Tau / Segments);
         }
 
-        public SpellMesh(Transform parent, Material material)
+        public SpellMesh(Transform parent, Material material, Material ground)
         {
             var batch = new GameObject("Combat effects");
             batch.transform.SetParent(parent,false);
@@ -32,7 +33,7 @@ namespace Starfall.Mobile.View
             mesh.MarkDynamic();
             batch.AddComponent<MeshFilter>().sharedMesh = mesh;
             renderer = batch.AddComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
+            renderer.sharedMaterials = new[] { material, ground };
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.enabled = false;
@@ -49,7 +50,11 @@ namespace Starfall.Mobile.View
             mesh.SetVertices(points);
             mesh.SetUVs(0,uv);
             mesh.SetColors(colors);
-            mesh.SetTriangles(triangles,0);
+            // Share the dynamic vertex stream. Only the draw order differs.
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(triangles,0,false);
+            mesh.SetTriangles(groundTriangles,1);
+            groundTriangles.Clear();
             points.Clear();
             uv.Clear();
             colors.Clear();
@@ -100,11 +105,12 @@ namespace Starfall.Mobile.View
             }
         }
 
-        void Triangle(int first, int second, int third)
+        void Triangle(int first, int second, int third, bool underUnits = false)
         {
-            triangles.Add(first);
-            triangles.Add(second);
-            triangles.Add(third);
+            var indices = underUnits ? groundTriangles : triangles;
+            indices.Add(first);
+            indices.Add(second);
+            indices.Add(third);
         }
 
         public static Vector3 Direction(Vector3 up, float angle) =>
@@ -116,18 +122,21 @@ namespace Starfall.Mobile.View
             return tint;
         }
 
-        public void Band(Vector3 center, float inner, float outer, Color inside, Color outside, bool ground = false)
+        // A horizontal impact wave still belongs with the hit, above the paintings.
+        public enum StrokePlane { Billboard, Ground, HorizontalEffect }
+
+        public void Band(Vector3 center, float inner, float outer, Color inside, Color outside, StrokePlane plane = StrokePlane.Billboard)
         {
             int start = points.Count;
             for (int index = 0; index < Segments; index++)
             {
                 Vector3 direction = circle[index];
-                if (ground) direction = new Vector3(direction.x,0,direction.z/.819f);
+                if (plane != StrokePlane.Billboard) direction = new Vector3(direction.x,0,direction.z/.819f);
                 int current = Point(center + direction*inner,inside);
                 Point(center + direction*outer,outside);
                 int next = index == Segments-1 ? start : current+2;
-                Triangle(current,current+1,next);
-                Triangle(next,current+1,next+1);
+                Triangle(current,current+1,next,plane == StrokePlane.Ground);
+                Triangle(next,current+1,next+1,plane == StrokePlane.Ground);
             }
         }
 
@@ -154,20 +163,20 @@ namespace Starfall.Mobile.View
             Triangle(start+2,start+1,start+3);
         }
 
-        public void Ribbon(Vector3 start, Vector3 end, float width, Color tint, bool ground=false)
+        public void Ribbon(Vector3 start, Vector3 end, float width, Color tint, StrokePlane plane = StrokePlane.Billboard)
         {
-            var edge=Vector3.Cross(ground ? Vector3.up : Front,end-start).normalized*(width*.5f);
+            var edge=Vector3.Cross(plane == StrokePlane.Billboard ? Front : Vector3.up,end-start).normalized*(width*.5f);
             if (edge.sqrMagnitude<.000001f) return;
             int a=Point(start-edge,tint);
             Point(start+edge,tint);
             Point(end-edge,tint);
             Point(end+edge,tint);
-            Triangle(a,a+1,a+2);
-            Triangle(a+2,a+1,a+3);
+            Triangle(a,a+1,a+2,plane == StrokePlane.Ground);
+            Triangle(a+2,a+1,a+3,plane == StrokePlane.Ground);
         }
 
         // A swept band in the ground plane. A narrower inner radius fills the arc into a sector.
-        public void Arc(Vector3 center,float inner,float outer,float from,float to,Color inside,Color outside)
+        public void Arc(Vector3 center,float inner,float outer,float from,float to,Color inside,Color outside,bool underUnits=false)
         {
             int steps=Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(to-from)*7),3,48);
             for(int i=0;i<=steps;i++)
@@ -176,12 +185,12 @@ namespace Starfall.Mobile.View
                 int a=Point(center+d*inner,inside);
                 Point(center+d*outer,outside);
                 if(i==0) continue;
-                Triangle(a-2,a-1,a);
-                Triangle(a,a-1,a+1);
+                Triangle(a-2,a-1,a,underUnits);
+                Triangle(a,a-1,a+1,underUnits);
             }
         }
 
-        public void Star(Vector3 center, float size, float angle, Color face, Color edge, int tips = 5)
+        public void Star(Vector3 center, float size, float angle, Color face, Color edge, int tips = 5, bool underUnits = false)
         {
             int middle = Point(center,face);
             float step = Mathf.PI/tips;
@@ -191,9 +200,9 @@ namespace Starfall.Mobile.View
                 int current = Point(center+direction*.74f,face);
                 Point(center+direction,edge);
                 int next = index == tips*2-1 ? middle+1 : current+2;
-                Triangle(middle,current,next);
-                Triangle(current,current+1,next);
-                Triangle(next,current+1,next+1);
+                Triangle(middle,current,next,underUnits);
+                Triangle(current,current+1,next,underUnits);
+                Triangle(next,current+1,next+1,underUnits);
             }
         }
     }

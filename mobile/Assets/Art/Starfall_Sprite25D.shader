@@ -48,7 +48,9 @@ Shader "Starfall/Sprite25D"
                 half opacity = ink.a * _Tint.a;
                 // Empty texels must not occlude later units, aim guides or effects.
                 clip(opacity - .004h);
-                half3 rgb = lerp(ink.rgb * _Tint.rgb, half3(1,1,1), _Flash);
+                // Reserve half the remaining highlight range when a tint boosts a channel.
+                half3 tinted = min(ink.rgb * _Tint.rgb, .5h + .5h * ink.rgb);
+                half3 rgb = lerp(tinted, half3(1,1,1), _Flash);
                 return half4(rgb * opacity, opacity);
             }
             ENDHLSL

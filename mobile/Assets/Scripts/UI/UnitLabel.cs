@@ -12,6 +12,8 @@ namespace Starfall.Mobile.UI
         readonly Text level;
         int previous;
         public float Lift { get; private set; }
+        // Only the artwork grew. Keep the original vertical extent for screen picking.
+        public static float BarHeight(UnitKind kind) => kind == UnitKind.Hero ? 4.92f : Height(kind);
         public static float Height(UnitKind kind) => kind switch
         {
             UnitKind.Hero => 4.27f, UnitKind.Minion => 1.89f, UnitKind.Tower => 3.72f,
@@ -65,7 +67,7 @@ namespace Starfall.Mobile.UI
                 if (!marker.gameObject.activeSelf) marker.gameObject.SetActive(true);
                 marker.anchoredPosition = MobileHud.MapPoint(unit.Position);
             }
-            Vector3 v = camera.WorldToViewportPoint(position+Vector3.up*Height(unit.Kind));
+            Vector3 v = camera.WorldToViewportPoint(position+Vector3.up*BarHeight(unit.Kind));
             bool visible = v.x > -.02f && v.x < 1.02f && v.y > -.01f && v.y < 1;
             if (unit is SummonedUnit wall && wall.Kind==UnitKind.Wall && wall.HalfLength<1.5f && wall.Hp==wall.MaxHp)
                 visible = false;
@@ -77,7 +79,7 @@ namespace Starfall.Mobile.UI
             var offset = (new Vector2(v.x,v.y)-Center)*size + Vector2.up*6;
             if (unit==opponent && player.IsAlive)
             {
-                var other = camera.WorldToViewportPoint(new Vector3(player.Position.X,Height(UnitKind.Hero),player.Position.Y));
+                var other = camera.WorldToViewportPoint(new Vector3(player.Position.X,BarHeight(UnitKind.Hero),player.Position.Y));
                 float dy = (v.y-other.y)*size.y;
                 if (Mathf.Abs(v.x-other.x)*size.x < 128 && Mathf.Abs(dy) < 48)
                 {

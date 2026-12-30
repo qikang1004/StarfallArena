@@ -109,7 +109,14 @@ namespace Starfall.Mobile.Tests
         {
             game.enabled = false;
             var cam = game.FollowCamera;
-            var mesh = GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh;
+            var effects = GameObject.Find("Combat effects");
+            var mesh = effects.GetComponent<MeshFilter>().sharedMesh;
+            var materials = effects.GetComponent<MeshRenderer>().sharedMaterials;
+            Assert.AreSame(game.Strokes,materials[0]);
+            Assert.AreEqual(3000,materials[0].renderQueue);
+            Assert.AreEqual(2992,materials[1].renderQueue);
+            foreach (var name in new[] { "Skill range","Aim path","Target area","Dash direction","Skill footprint" })
+                Assert.AreSame(materials[1],GameObject.Find(name).GetComponent<LineRenderer>().sharedMaterial,name);
             var match = game.Simulation;
             var focus = new Vec2(0,4);
             int pulses = 0, checkedPulses = 0;
@@ -131,6 +138,17 @@ namespace Starfall.Mobile.Tests
                 for (int frame=0; frame<140; frame++)
                 {
                     game.Advance(1f/60);
+                    if (frame == 6)
+                    {
+                        var sky = match.Effects.Single(e => e.Kind == EffectKind.Starfall && e.Owner == match.Player);
+                        var vertices = mesh.vertices;
+                        var ground = mesh.GetTriangles(1);
+                        var areaEdge = new Vector3(sky.End.X+sky.Radius,.13f,sky.End.Y);
+                        var nextEdge = new Vector3(sky.Focus.X+MobileHero.StarImpactRadius,.17f,sky.Focus.Y);
+                        Assert.IsTrue(ground.Any(i => (vertices[i]-areaEdge).sqrMagnitude < .000001f),"Missing ground area");
+                        Assert.IsTrue(ground.Any(i => (vertices[i]-nextEdge).sqrMagnitude < .000001f),"Missing landing warning");
+                        Assert.IsTrue(mesh.GetTriangles(0).Any(i => vertices[i].y > 1),"Falling star must stay in front");
+                    }
                     if (pulses != checkedPulses)
                     {
                         checkedPulses++;
@@ -139,8 +157,9 @@ namespace Starfall.Mobile.Tests
                         Assert.AreEqual(radius,contact.Radius);
                         var center = new Vector3(contact.End.X,.14f,contact.End.Y);
                         var vertices = mesh.vertices;
+                        var impact = mesh.GetTriangles(0);
                         foreach (var dir in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
-                            Assert.IsTrue(vertices.Any(v => (v-center-dir*radius).sqrMagnitude < .000001f),
+                            Assert.IsTrue(impact.Any(i => (vertices[i]-center-dir*radius).sqrMagnitude < .000001f),
                                 $"Missing edge of pulse {pulses} at {contact.End.X}, {contact.End.Y}");
                     }
                     if (!record) continue;
@@ -240,6 +259,7 @@ namespace Starfall.Mobile.Tests
                     var surface = body.GetComponent<MeshRenderer>().sharedMaterial;
                     Assert.AreSame(game.UnitSprites.shader,surface.shader);
                     Assert.AreSame(Resources.Load<Texture2D>("UnitSprites/"+texture),surface.mainTexture);
+                    Assert.AreEqual(texture=="minion_red" ? new Color(1.12f,1,.96f) : Color.white,surface.GetColor("_Tint"));
                     Assert.AreEqual(4,body.GetComponent<MeshFilter>().sharedMesh.vertexCount);
                     Assert.Less(Quaternion.Angle(game.FollowCamera.transform.rotation,body.rotation),.1f);
                     var other = art.CreateModel(kind,team,stage).Find("Body");
@@ -332,6 +352,25 @@ namespace Starfall.Mobile.Tests
                 Assert.Greater(white.Count(c=>c.r>8 && c.r<245),150,"Missing blended silhouette");
                 Assert.AreEqual(0,white[0].r,"Transparent corner must stay empty");
                 Assert.Greater(white.Average(c=>(int)c.r),normal.Average(c=>(int)c.r)+10);
+
+                // The direction arrow has a camera-facing depth bias to clear shrubs.
+                // Cross the opaque silhouette with the same geometry in both queues.
+                var line = Object.Instantiate(GameObject.Find("Dash direction").GetComponent<LineRenderer>(),stage);
+                line.gameObject.layer = 30;
+                line.enabled = line.useWorldSpace = true;
+                line.startColor = line.endColor = Color.cyan;
+                line.positionCount = 2;
+                var cross = cam.transform.up-cam.transform.forward*2;
+                line.SetPosition(0,cross-Vector3.right*2);
+                line.SetPosition(1,cross+Vector3.right*2);
+                var guide = Read("guide");
+                line.sharedMaterial = game.Strokes;
+                var combat = Read("combat");
+                line.enabled = false;
+                Assert.Greater(guide.Count(c=>c.g>240 && c.r<10),100,"Guide missing outside the sprite");
+                int Covered(Color32[] shot) => white.Where((c,i)=>c.r>250 && shot[i].r<230).Count();
+                Assert.Greater(Covered(combat),500,"Combat stroke must cross the sprite");
+                Assert.AreEqual(0,Covered(guide),"Guide cut through the sprite");
 
                 // Compare the flashed silhouette against the actual bridge, posts, altar and trees.
                 var scenery = new GameObject("Scenery").transform;

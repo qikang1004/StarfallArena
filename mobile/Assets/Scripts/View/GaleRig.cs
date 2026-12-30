@@ -6,7 +6,7 @@ namespace Starfall.Mobile.View
     internal sealed class GaleRig
     {
         readonly Transform body;
-        internal Vector3 BowGrip => body.TransformPoint(new Vector3(.68f,.72f,0));
+        internal Vector3 BowGrip => body.TransformPoint(new Vector3(.68f,.72f,0)*ArenaArt.GaleScale);
         internal Vector3 ArrowTip { get; private set; }
 
         internal GaleRig(Transform body) => this.body = body;

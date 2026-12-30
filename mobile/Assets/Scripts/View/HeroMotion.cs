@@ -10,6 +10,7 @@ namespace Starfall.Mobile.View
         static readonly int TintId = Shader.PropertyToID("_Tint");
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         readonly Renderer skin;
+        readonly Color baseTint;
         readonly float artworkSign;
         readonly float initialFacing;
         float facing;
@@ -20,6 +21,7 @@ namespace Starfall.Mobile.View
         {
             Body = body;
             skin = body.GetComponent<Renderer>();
+            baseTint = skin.sharedMaterial.GetColor(TintId);
             initialFacing = facing = team == Team.Blue ? 1 : -1;
             artworkSign = body.localScale.x * facing;
         }
@@ -39,7 +41,9 @@ namespace Starfall.Mobile.View
                 return;
             }
             properties.SetFloat(FlashId,Mathf.Clamp01(flash));
-            properties.SetColor(TintId,empowered ? new Color(1,.96f,.83f,opacity) : new Color(1,1,1,opacity));
+            var tint = empowered ? new Color(1,.96f,.83f) : baseTint;
+            tint.a = opacity;
+            properties.SetColor(TintId,tint);
             skin.SetPropertyBlock(properties);
             tinted = true;
         }

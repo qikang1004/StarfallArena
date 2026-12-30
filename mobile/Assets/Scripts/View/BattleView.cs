@@ -32,7 +32,9 @@ namespace Starfall.Mobile.View
         readonly MaterialPropertyBlock flash = new MaterialPropertyBlock();
         readonly Transform hero, opponent, playerBoost, rivalBoost;
         readonly MeshRenderer focus;
+        internal Material GroundStrokes { get; }
         readonly LineRenderer range, path, end, dashArrow, outline;
+        const float GuideAlpha = .85f;
         readonly DamageNumbers numbers;
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         int frame;
@@ -54,6 +56,8 @@ namespace Starfall.Mobile.View
             playerBoost = EmpoweredRing(owner.Simulation.Player,hero);
             rivalBoost = EmpoweredRing(owner.Simulation.Bot,opponent);
             focus = art.FootDecal(ArenaArt.FootTile.Gold,world,"Target ring").GetComponent<MeshRenderer>();
+            // One shared pass between foot decals (-10) and unit paintings (-5).
+            GroundStrokes = new Material(owner.Strokes) { renderQueue = (int)RenderQueue.Transparent - 8 };
             range = Stroke("Skill range",true,.052f);
             path = Stroke("Aim path",false,.17f);
             end = Stroke("Target area",true,.1f);
@@ -65,7 +69,11 @@ namespace Starfall.Mobile.View
             dashArrow.transform.position = -camera.transform.forward*2;
         }
 
-        public void Dispose() => art.Dispose();
+        public void Dispose()
+        {
+            Object.Destroy(GroundStrokes);
+            art.Dispose();
+        }
 
         Actor Spawn(Unit unit)
         {
@@ -227,7 +235,7 @@ namespace Starfall.Mobile.View
             var actor=actors[target];
             float pixel=2*camera.orthographicSize/driver.Hud.World.rect.height;
             float gap=target is MobileHero ? 44+actor.Label.Lift : 19;
-            return actor.Model.position+Vector3.up*UnitLabel.Height(target.Kind)
+            return actor.Model.position+Vector3.up*UnitLabel.BarHeight(target.Kind)
                 +SpellMesh.ScreenUp*(gap*pixel+.33f);
         }
 
@@ -293,7 +301,7 @@ namespace Starfall.Mobile.View
         {
             var line = new GameObject(name).AddComponent<LineRenderer>();
             line.transform.SetParent(world,false);
-            line.sharedMaterial = driver.Strokes;
+            line.sharedMaterial = GroundStrokes;
             line.loop = loop;
             line.positionCount = loop ? 64 : 2;
             line.startWidth = line.endWidth = width;
@@ -304,7 +312,7 @@ namespace Starfall.Mobile.View
         static Vector3 At(Vec2 p) => new Vector3(p.X,0,p.Y);
         static void Ring(LineRenderer stroke, Vector3 position, float radius, Color tint)
         {
-            stroke.startColor = stroke.endColor = tint;
+            stroke.startColor = stroke.endColor = SpellMesh.Fade(tint,GuideAlpha);
             position.y = .11f;
             for (int i=0;i<64;i++)
             {
@@ -361,6 +369,7 @@ namespace Starfall.Mobile.View
             var destination = At(point);
             var origin = At(p.Position);
             Color tint = router.Cancelling || failed ? HudKit.Coral : p.Charging && p.Charge>=1 ? HudKit.Gold : HudKit.Hex(0x91faff);
+            tint.a = GuideAlpha;
             bool fixedReturn = slot==Ability.E && (p.CanReturn || p.Clone?.IsAlive==true);
             range.enabled = !fixedReturn && p.SkillRange(slot)>0;
             if (range.enabled) Ring(range,origin,p.SkillRange(slot),tint);
@@ -371,7 +380,7 @@ namespace Starfall.Mobile.View
                 Ring(end,destination,radius,tint);
             }
             path.enabled = spec.Aim!=AimMode.Self;
-            path.startColor = path.endColor = tint;
+            path.startColor = path.endColor = SpellMesh.Fade(tint,.78f);
             path.SetPosition(0,origin+Vector3.up*.13f);
             path.SetPosition(1,destination+Vector3.up*.13f);
             var forward = (destination-origin).normalized;
