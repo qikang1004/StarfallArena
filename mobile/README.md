@@ -49,11 +49,32 @@ The fixed 55° camera looks down on a cool green garden. Warm stone roads cross 
 | Original project asset | Source and use |
 | --- | --- |
 | [GardenFloor.png](Assets/Art/GardenFloor.png) | [bake_garden.py](Tools/bake_garden.py) paints a 2048 × 1536 field at 32 pixels per world unit. It extends the edge rows by 256 pixels at each end for a 2048 × 2048 ETC2 RGBA8 texture. The centre maps to world (0, 0) and north points up. RGB stores the terrain. Lower alpha selects moving water. Each painted highlight stays inside the river mask. [Starfall.shader](Assets/Art/Starfall.shader) projects contact shadows onto that same surface. |
-| Garden props and heroes | [ArenaArt.cs](Assets/Scripts/View/ArenaArt.cs), [ArenaArt.Heroes.cs](Assets/Scripts/View/ArenaArt.Heroes.cs) and [ArenaArt.Gale.cs](Assets/Scripts/View/ArenaArt.Gale.cs) generate the lanterns, leaves, tower wings, new faces and equipment. Existing mesh caches survive restarts. |
+| Garden props and heroes | [ArenaArt.cs](Assets/Scripts/View/ArenaArt.cs) assembles the map and caches meshes across restarts. [ArenaArt.Heroes.cs](Assets/Scripts/View/ArenaArt.Heroes.cs) and [ArenaArt.Gale.cs](Assets/Scripts/View/ArenaArt.Gale.cs) generate the faces and equipment. The environment kit below supplies structures, bridges and river gardens. |
 | [HeroAtlas.png](Assets/Resources/HeroAtlas.png) | [bake_hero_atlas.py](Tools/bake_hero_atlas.py) packs the recorded Unity models into six selection previews and five round portraits. Starbud keeps the original small HUD icon. The rival uses the horned red model in battle. |
 | Impact, starfall and slash | [BattleEffects.cs](Assets/Scripts/View/BattleEffects.cs) and [BattleEffects.Fields.cs](Assets/Scripts/View/BattleEffects.Fields.cs) reuse the Gale masks, effect buffer and combat mesh. The bright contact, travelling arc and falling sparks have separate lifetimes. Each landing reads its centre and radius from the simulation. |
 
 The project uses the generated textures directly at build time. To repaint terrain run `python mobile/Tools/bake_garden.py` from the repository root. After recording the PlayMode tests below, run `python mobile/Tools/bake_hero_atlas.py` to refresh the portraits and rebuild the APK. The offline tools use Pillow and NumPy. Preserve the texture metadata and update the painted routes if the lane, camp or bridge coordinates change.
+
+## 星辉峡谷环境资产 · URP 14
+
+在 Unity 的 [Assets/Art/Environment](Assets/Art/Environment/) 中将预制体直接拖入场景。以 Y 为上轴，正面朝 −Z，根节点位于地面中心。晶灯木桥沿 X 轴跨河，桥脚向下延伸，放置时让根节点与通行面等高。预制体只负责显示，不包含碰撞器、战斗脚本或寻路障碍。
+
+| 预制体 ID | 外形与用途 | 每件三角形数 | 用户提供的参考图 |
+| --- | --- | ---: | --- |
+| BlueTower / RedTower | 单环、金色星扣与下垂旗饰，三路防御塔 | 1,538 | Astral Crystal Tower / Fantasy Crystal Turret |
+| BlueCore / RedCore | 双环、翼状底座与四枚副晶，双方基地 | 2,258 | 两款塔图衍生造型 |
+| CrystalBridge | 13 块木板、菱形蓝晶嵌饰和四角晶灯 | 1,220 | Ornate Crystal Bridge |
+| GardenBush | 折叶、浅黄花与蓝紫花苞，草地边缘 | 610 | Cartoon Garden Bush |
+| MossRock | 苔盖、风化石面与小晶簇，野区石组 | 367 | Stylized Mossy Rock |
+| CrystalRiverbank | 河沿层石、蓝晶与小叶丛 | 539 | Rocky Riverbank Crystal Showcase |
+
+该组为按委托制作的原创网格与程序绘制的桥面纹样。`gpt-image/` 的 9 张 PNG 去重后有 7 张，战场全景 Vibrant Fantasy MOBA Battlefield 用于对照色区与中路构图。参考原图没有打入资产包，未附单独的再分发许可。沿用 55° 正交镜头、冷色石影、暖金包边和红蓝阵营色。
+
+[晶塔与水晶](Assets/Scripts/View/ArenaArt.Crystals.cs) 和 [桥与植被](Assets/Scripts/View/ArenaArt.Garden.cs) 同时生成独立网格和对局模型。对局把静态装饰写入现有分区，塔和基地按阵营复用模型并额外投射接触阴影。全部共用 [Starfall.mat](Assets/Art/Starfall.mat)。顶点色的 Alpha 值 0 用于地面与阴影，64 用于桥板局部投影，255 用于实体。桥面取自 GardenFloor，换用通用材质会丢失这些效果。桥板依赖模型空间坐标，独立摆放请保留默认的非静态合批设置。
+
+修改生成代码后，在 Unity 的 **Starfall → Environment** 菜单选择 **Rebuild prefabs**，或选择 **Export unitypackage** 重建并导出到 `output/mobile/StarfallEnvironment.unitypackage`。这两个操作会覆盖生成的网格与同名预制体，定制时请先建预制体变体。独立包包含 8 个预制体、8 个网格、共享材质、着色器与地表贴图，目标项目需启用 URP。编辑器工具保留在[本项目](Assets/Editor/GardenAssets.cs)。在已有本项目资产的工程导入前请核对同名资源。
+
+本轮地图含地面共 36 个静态网格、133,815 个顶点，未计入英雄、兵、建筑与技能。开启下方录制后，`output/environment/views/` 含每件模型的 4 个角度，`output/garden/` 含全景、据点、河岸、桥、塔及 1560 × 720 和 1024 × 768 的对局画面。包版本与下方历史测试包相同，未发布新版本。
 
 ## Build and checks
 
@@ -68,7 +89,9 @@ Remove-Item Env:STARFALL_RECORD
 
 The first command runs only the portable simulation. The build script repeats it, runs EditMode and PlayMode sequentially, builds the APK and checks its signature, alignment, package name and ARM64 ABI. Recording is optional. Reports are in `output/EditMode.xml`, `output/PlayMode.xml` and `output/android-build.log`. Phone and tablet views are in `output/mobile-1560.png`, `output/mobile-1200.png` and `output/gale/hud-*.png`. Recording adds 16 frames per hero under `output/heroes/`, 96 Starbud frames under `output/combat/`, and the posed meshes and 100 Gale combat frames under `output/gale/`. The 0.5.2 pass also records the 100-frame wind sequence, the overlap scene and Android touch states under `output/gale-vfx/`. Local APKs and previews stay out of Git.
 
-Recording also exports the arena, base, river and 140 consecutive close-up frames under `output/garden/`. The seven isolated model renders are in `output/heroes/`. The water clock stops on pause. The scene tests check shared map and model meshes, all four starfall boundaries on empty ground, and cancellation against a replay without a bow draw. The floor adds one mesh and one compressed texture. The landscape went from 179,307 to 105,343 vertices across the full map. This count excludes units, structures and combat effects.
+Recording also exports the arena, base, river and 140 consecutive close-up frames under `output/garden/`. The seven isolated hero renders are in `output/heroes/`. The water clock stops on pause. The scene tests check shared map and model meshes, all four starfall boundaries on empty ground, and cancellation against a replay without a bow draw. The floor adds one mesh and one compressed texture.
+
+### Original 0.5.3 verification before the environment kit
 
 In 0.5.3 the simulation harness, 4 EditMode tests and 46 PlayMode tests passed. All 12 scripted match records matched 0.5.2. The 432 recorded combat frames cover the six heroes, Gale’s volley and the four starfall impacts. The static scenery uses 36 meshes including the floor, up from 35. The Android package contains 5.33 MiB of ground texture data including all mip levels. An earlier rectangular import used 16 MiB despite the compression setting. [AndroidPackage.cs](Assets/Editor/AndroidPackage.cs) reports the packed size and warns if it reaches the size of an uncompressed RGBA32 image.
 

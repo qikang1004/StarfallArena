@@ -139,7 +139,7 @@ def terrace(a, b, r, team):
 
 
 def bridge(b):
-    # Layered timber, brass inlays and a recessed compass rose at each crossing.
+    # Layered timber, brass inlays and a small blue enamel lozenge at each crossing.
     for w, h, ink in [(3.31, 2.16, '#524558'), (3.26, 2.09, '#865447')]:
         draw.rounded_rectangle((xy(-w, b+h),xy(w, b-h)), radius=8, fill=ink)
     for i in range(-6, 7):
@@ -159,7 +159,19 @@ def bridge(b):
         for j in range(3):
             u = s*(1.55+j*.42)
             polygon([(u-.19,b), (u,b+.12), (u+.19,b), (u,b-.12)], '#F2C279')
-    medallion(0,b,1.16,'#EAB567','#426374')
+    def lozenge(w, h, color):
+        polygon([(-w,b), (0,b+h), (w,b), (0,b-h)], color)
+    for width, height, color in [(1.23,.85,'#925435'), (1.16,.79,'#FFD989'),
+                                  (1.01,.69,'#AF653C'), (.87,.58,'#D98F48'),
+                                  (.66,.47,'#8A4829'), (.58,.41,'#FFDF8E'),
+                                  (.43,.3,'#255084'), (.35,.24,'#2670C1')]:
+        lozenge(width, height, color)
+    polygon([(-.34,b), (0,b+.24), (.34,b), (0,b-.05)], '#5FCBEB')
+    polygon([(-.34,b), (0,b+.24), (-.09,b+.04)], '#C7FFFF')
+    for side in (-1,1):
+        for u, v in ((0,1.12), (0,1.51), (2.84,0)):
+            a, z = u*side, b+v*side
+            polygon([(a-.115,z),(a,z+.164),(a+.115,z),(a,z-.164)], '#FFDA86')
 
 
 def scatter(paths):

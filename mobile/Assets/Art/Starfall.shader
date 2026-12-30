@@ -36,6 +36,9 @@ Shader "Starfall/Garden"
                 o.position = TransformWorldToHClip(world);
                 // Project the shadow onto the same texel as the floor along the 55° camera.
                 o.ground = world.xz + float2(0,(world.y+.078)*.7002);
+                // Bridge planks (alpha 64) reuse the painted deck even on a rotated prefab.
+                // Floor and contact shadows (alpha 0) keep their world-space projection.
+                if (v.color.a > .2h && v.color.a < .3h) o.ground = v.position.xz;
                 o.color = v.color;
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 return o;

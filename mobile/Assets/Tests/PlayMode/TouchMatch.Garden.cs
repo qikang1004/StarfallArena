@@ -111,13 +111,59 @@ namespace Starfall.Mobile.Tests
             Assert.Greater(RiverTime(), moving);
             if (System.Environment.GetEnvironmentVariable("STARFALL_RECORD") == "1")
             {
-                hud.enabled = false;
-                var rt = RenderTexture.GetTemporary(1728, 972, 24);
+#if UNITY_EDITOR
+                RecordEnvironmentPrefabs();
+#endif
+                var canvasMode = hud.renderMode;
+                var uiCamera = hud.worldCamera;
+                float plane = hud.planeDistance;
+                float aspect = cam.aspect;
                 var oldPosition = cam.transform.position;
                 float size = cam.orthographicSize;
+                var scaler = hud.GetComponent<UnityEngine.UI.CanvasScaler>();
+                float scale = hud.scaleFactor;
+                try
+                {
+                    hud.renderMode = RenderMode.ScreenSpaceCamera;
+                    hud.worldCamera = cam;
+                    hud.planeDistance = 2;
+                    scaler.enabled = false;
+                    foreach (var resolution in new[] { new Vector2Int(1560,720), new Vector2Int(1024,768) })
+                    {
+                        var screen = RenderTexture.GetTemporary(resolution.x,resolution.y,24);
+                        try
+                        {
+                            cam.targetTexture = screen;
+                            cam.aspect = (float)screen.width / screen.height;
+                            hud.scaleFactor = Mathf.Min(screen.width/1160f,screen.height/720f);
+                            Canvas.ForceUpdateCanvases();
+                            game.Advance(.1f);
+                            Save(cam,screen,"garden/opening-"+screen.width);
+                        }
+                        finally
+                        {
+                            cam.targetTexture = null;
+                            RenderTexture.ReleaseTemporary(screen);
+                        }
+                    }
+                }
+                finally
+                {
+                    hud.renderMode = canvasMode;
+                    hud.worldCamera = uiCamera;
+                    hud.planeDistance = plane;
+                    hud.scaleFactor = scale;
+                    scaler.enabled = true;
+                    cam.aspect = aspect;
+                    cam.orthographicSize = size;
+                    cam.transform.position = oldPosition;
+                }
+                hud.enabled = false;
+                var rt = RenderTexture.GetTemporary(1728, 972, 24);
                 try
                 {
                     cam.targetTexture = rt;
+                    cam.aspect = (float)rt.width / rt.height;
                     cam.orthographicSize = 16.2f;
                     cam.transform.position = -cam.transform.forward * 32;
                     Save(cam, rt, "garden/arena");
@@ -126,11 +172,17 @@ namespace Starfall.Mobile.Tests
                     Save(cam, rt, "garden/base");
                     cam.transform.position = new Vector3(0, 0, 10) - cam.transform.forward * 32;
                     Save(cam, rt, "garden/river");
+                    cam.orthographicSize = 3.8f;
+                    cam.transform.position = new Vector3(0,0,14) - cam.transform.forward * 32;
+                    Save(cam, rt, "garden/bridge");
+                    cam.transform.position = new Vector3(16, 0, 1) - cam.transform.forward * 32;
+                    Save(cam, rt, "garden/tower");
                 }
                 finally
                 {
                     hud.enabled = true;
                     cam.targetTexture = null;
+                    cam.aspect = aspect;
                     cam.orthographicSize = size;
                     cam.transform.position = oldPosition;
                     RenderTexture.ReleaseTemporary(rt);
@@ -138,5 +190,44 @@ namespace Starfall.Mobile.Tests
             }
             yield return null;
         }
+
+#if UNITY_EDITOR
+        static void RecordEnvironmentPrefabs()
+        {
+            var camera = new GameObject("Environment previews").AddComponent<Camera>();
+            camera.enabled = false;
+            camera.orthographic = true;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(26,39,61,255);
+            var rt = RenderTexture.GetTemporary(640,512,24);
+            try
+            {
+                camera.targetTexture = rt;
+                camera.aspect = 1.25f;
+                foreach (var guid in UnityEditor.AssetDatabase.FindAssets("t:Prefab",new[] { "Assets/Art/Environment" }))
+                {
+                    var path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                    var asset = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                    var model = Object.Instantiate(asset,Vector3.right*200,Quaternion.identity);
+                    var bounds = model.GetComponent<Renderer>().bounds;
+                    foreach (var angle in new[] { new Vector2(24,0), new Vector2(29,-33), new Vector2(27,131), new Vector2(55,0) })
+                    {
+                        camera.transform.rotation = Quaternion.Euler(angle.x,angle.y,0);
+                        camera.transform.position = bounds.center - camera.transform.forward*15;
+                        camera.orthographicSize = bounds.extents.magnitude*1.04f;
+                        Save(camera,rt,"environment/views/"+asset.name+"-"+angle.x);
+                    }
+                    model.SetActive(false);
+                    Object.Destroy(model);
+                }
+            }
+            finally
+            {
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(rt);
+                Object.Destroy(camera.gameObject);
+            }
+        }
+#endif
     }
 }
