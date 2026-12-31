@@ -1329,14 +1329,16 @@ namespace Starfall.Mobile.Tests
             var body=root.Find("Body");
             var mesh=GameObject.Find("Combat effects").GetComponent<MeshFilter>().sharedMesh;
             Assert.AreEqual("hero_gale",body.GetComponent<Renderer>().sharedMaterial.mainTexture.name);
-            bool DrawnArrow()
+            bool DrawnArrow(float x = 401, float y = 349, float vertical = 0)
             {
                 // The two ends of the charged shaft are two pairs of vertices in the VFX batch.
                 var vertices=mesh.vertices;
-                float paintingScale=body.GetComponent<MeshFilter>().sharedMesh.bounds.size.x/2.40f;
-                var tip=body.TransformPoint(new Vector3(.68f,.72f,0)*paintingScale)-game.FollowCamera.transform.forward*1.65f
-                    +Vector3.right*Mathf.Lerp(.66f,.39f,p.Charge);
-                var tail=tip-Vector3.right*(.85f+.48f*p.Charge);
+                var bounds=body.GetComponent<MeshFilter>().sharedMesh.bounds;
+                var grip=bounds.min+new Vector3(x,490-y,0)*(bounds.size.x/512);
+                var camera=game.FollowCamera.transform;
+                var axis=vertical==0 ? camera.right*Mathf.Sign(body.localScale.x) : camera.up*vertical;
+                var tip=body.TransformPoint(grip)-camera.forward*1.65f+axis*Mathf.Lerp(.66f,.39f,p.Charge);
+                var tail=tip-axis*(.85f+.48f*p.Charge);
                 for (int i=0;i+3<vertices.Length;++i)
                     if (Vector3.Distance((vertices[i]+vertices[i+1])*.5f,tail)<.012f &&
                         Vector3.Distance((vertices[i+2]+vertices[i+3])*.5f,tip)<.012f) return true;
@@ -1358,6 +1360,15 @@ namespace Starfall.Mobile.Tests
             Assert.IsTrue(DrawnArrow(),"Full draw must track the painted grip");
             Assert.Greater(mesh.vertexCount,0);
             if (record) Portrait(game.FollowCamera,body,"gale/draw");
+            foreach (var dir in new[] { Vector2.left,Vector2.up,Vector2.down,Vector2.right,Vector2.up,Vector2.down })
+            {
+                game.Router.Aim(72,start+dir*80*game.Hud.Scale);
+                game.Advance(1f/60);
+                Assert.IsTrue(dir.y>0 ? DrawnArrow(408,362,1) : dir.y<0 ? DrawnArrow(406,336,-1) : DrawnArrow(),
+                    "The charged shaft must cross the painted grip for "+dir);
+                if (record) RecordTurn(body,"charge/"+(body.localScale.x<0 ? "left" : "right")+
+                    (dir.y>0 ? "-back" : dir.y<0 ? "-front" : "-side"));
+            }
             game.Router.Release(72,aim);
             game.Advance(.1f);
             game.Advance(.05f);

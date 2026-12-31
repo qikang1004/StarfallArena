@@ -48,7 +48,7 @@ For Gale W and Dusk R, you can also hold the skill and tap a target with the oth
 
 | 资产 | 来源、用途与导入 |
 | --- | --- |
-| [UnitSprites](Assets/Resources/UnitSprites/) | 用户提供的 14 张 512 × 512 RGBA 原画，仅用于本项目，未附单独再分发许可。Android 使用 ETC2 RGBA8、Clamp、三线性 mip 和 Alpha Is Transparency。 |
+| [UnitSprites](Assets/Resources/UnitSprites/) | 用户提供的 34 张 512 × 512 RGBA 立绘，含 10 组正面、侧面、背面和 4 张建筑图，仅用于本项目，未附单独再分发许可。Android 使用 ETC2 RGBA8、Clamp、三线性 mip 和 Alpha Is Transparency。 |
 | `hero_starbud`、`hero_flamehorn`、`hero_ember`、`hero_gale`、`hero_tide`、`hero_moss`、`hero_dusk` | 六名可选英雄与红方星宝专属焰角外观。其他英雄在两队共用原画，脚环和血条区分阵营。选角和头像沿用 [HeroAtlas](Assets/Resources/HeroAtlas.png)。 |
 | `minion_blue`、`minion_red`、`creep_mushroom` | 双方小兵与中立野怪。普通营地和河道首领共用蘑菇图，各自保持原有脚影大小。 |
 | `tower_blue`、`tower_red`、`core_blue`、`core_red` | 对局内的防御塔和基地，基座前沿对齐原有投影。独立环境包保留原三维预制体。 |
@@ -66,9 +66,17 @@ For Gale W and Dusk R, you can also hold the skill and tap a target with the oth
 
 ### 中桥立绘与技能分层
 
-七张英雄立绘沿原脚底支点放大 13.3%–17.2%，逐风的弓握点随立绘缩放。血条和头顶标记单独抬高，点选高度不变。两队小兵均保持 1.10 的卡片宽度，仅 `minion_red` 的共享材质使用 `_Tint = (1.12, 1, 0.96, 1)`，着色器为亮部保留过渡。
+七张英雄立绘沿原脚底支点放大 13.3%–17.2%，逐风的弓握点随立绘缩放。血条和头顶标记单独抬高，点选高度不变。两队小兵均保持 1.10 的卡片宽度，红方小兵的三个视角均使用 `_Tint = (1.12, 1, 0.96, 1)`，着色器为亮部保留过渡。
 
 [BattleView](Assets/Scripts/View/BattleView.cs) 让瞄准线和地面范围共用队列 2992，位于脚环 2990 与立绘 2995 之间。[SpellMesh](Assets/Scripts/View/SpellMesh.cs) 的两个子网格共用顶点，受击、挥砍、落星和箭雨保留在 3000。以 `2f39a01` 为基线，同一中桥录制的绘制调用在手机上由 68 增至 69，在平板上由 64 增至 65，顶点数均不变。录制时可对照 `output/unit-review/depth/guide.png` 和 `combat.png` 检查同一条线在两个队列中的遮挡。
+
+### 三视角与八方向
+
+[SpritePose](Assets/Scripts/View/HeroMotion.cs) 按地面方向的归一化 Z 分量选图。初次朝向以 ±0.42 分界，之后从侧面转向背面或正面需要绝对值超过 0.50，回到侧面需要降至 0.34。接近竖直时保留上次左右朝向。瞄准、蓄力和出手优先于走位，停步保留最后朝向。松手时用模拟位置差过滤预测位置回退。
+
+[ArenaArt](Assets/Scripts/View/ArenaArt.cs) 按每张图的脚心生成共享网格。正面沿用原图朝向，`_side` 和 `_back` 均朝右。每个单位只有一个立绘渲染器，切换时复用已加载的材质和网格。逐风的弓握点随当前视角和镜像更新。四张补充图集保留在 `Art/RefSupplement` 供参考，运行时只加载切片。
+
+设置 `STARFALL_RECORD=1` 后运行下方测试命令。[方向测试](Assets/Tests/PlayMode/TouchMatch.Directions.cs) 在 `output/multiview/{Starbud,Gale}/walk` 记录连续移动帧，在 `aim` 记录反向移动中的八方向瞄准，在 `output/multiview/charge` 记录逐风满蓄力的六种画面。中桥相同帧的绘制调用保持长屏 69 次、平板 65 次。
 
 ## 中桥与三路战场 · 0.5.4 地图基线
 

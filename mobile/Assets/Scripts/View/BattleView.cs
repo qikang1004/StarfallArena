@@ -39,6 +39,7 @@ namespace Starfall.Mobile.View
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         int frame;
         Vector3 center;
+        Vec2 lastPlayerPosition;
         // The floor and projected scenery shadows share one water phase.
         static readonly int RiverClock = Shader.PropertyToID("_StarfallRiverTime");
         float riverTime;
@@ -83,10 +84,9 @@ namespace Starfall.Mobile.View
                 return new Actor { Model = motion.Root, Motion = motion, Label = new UnitLabel(unit,driver.Hud) };
             }
             if (reserves.TryGetValue((unit.Kind,unit.Team),out var pool) && pool.Count>0) return pool.Pop();
-            var model = art.CreateModel(unit.Kind,unit.Team,world);
-            var actor = new Actor { Model = model, Label = new UnitLabel(unit,driver.Hud) };
+            var model = art.CreateModel(unit.Kind,unit.Team,world,out var sprite);
+            var actor = new Actor { Model = model, Sprite = sprite, Label = new UnitLabel(unit,driver.Hud) };
             if (unit is SummonedUnit) actor.Skin = model.GetComponent<Renderer>();
-            else actor.Sprite = new SpritePose(model.Find("Body"),unit.Team);
             return actor;
         }
 
@@ -139,6 +139,13 @@ namespace Starfall.Mobile.View
                 else if (u.IsAlive) t.position = Vector3.Lerp(t.position,position,1-Mathf.Exp(-28*dt));
                 if (u is MobileHero champion)
                 {
+                    if (u == player)
+                    {
+                        // On release the predicted position snaps back to the last 30 Hz tick.
+                        // Only real displacement (e.g. auto-pursuit) should turn the idle hero.
+                        if (driver.Stick.Value == Vector2.zero) delta = At(player.Position-lastPlayerPosition);
+                        lastPlayerPosition = player.Position;
+                    }
                     var movement = dt > 0 && delta.sqrMagnitude > .000001f && delta.sqrMagnitude < 2
                         ? delta.normalized : Vector3.zero;
                     var aiming = u == player && driver.Router.Pending.HasValue && !driver.Router.Cancelling
@@ -220,7 +227,7 @@ namespace Starfall.Mobile.View
             if (moving) actor.Stride += dt*14;
             float step = moving ? Mathf.Abs(Mathf.Sin(actor.Stride)) : 0;
             float swing = Mathf.Sin(actor.Swing*Mathf.PI*.76f);
-            var direction = swing > 0 ? actor.AttackDirection : moving ? delta.normalized : Vector3.zero;
+            var direction = swing > 0 ? actor.AttackDirection : moving ? delta : Vector3.zero;
             float stretch = moving ? step*.04f : .015f+.015f*Mathf.Sin(riverTime*4+unit.Home.X);
             var offset = SpritePose.Project(actor.AttackDirection)*(.14f*swing) + Vector3.up*(step*.061f);
             sprite.Set(direction,offset,(moving ? 4+step*2 : 0)+swing*4,

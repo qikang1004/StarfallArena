@@ -39,22 +39,48 @@ namespace Starfall.Mobile.Tests
         {
             foreach (var name in new[] { "hero_starbud","hero_flamehorn","hero_ember","hero_gale","hero_tide",
                 "hero_moss","hero_dusk","minion_blue","minion_red","creep_mushroom","tower_blue","tower_red","core_blue","core_red" })
+                AssertUnitPainting(name);
+        }
+
+        [TestCase("back")]
+        [TestCase("side")]
+        public void DirectionalPaintingsKeepSmoothAlphaAndAndroidCompression(string direction)
+        {
+            foreach (var name in new[] { "hero_starbud","hero_flamehorn","hero_ember","hero_gale","hero_tide",
+                "hero_moss","hero_dusk","minion_blue","minion_red","creep_mushroom" })
+                AssertUnitPainting(name+"_"+direction);
+        }
+
+        static void AssertUnitPainting(string name)
+        {
+            var texture = Resources.Load<Texture2D>("UnitSprites/"+name);
+            Assert.IsNotNull(texture,name);
+            Assert.AreEqual(512,texture.width,name);
+            Assert.AreEqual(512,texture.height,name);
+            Assert.Greater(texture.mipmapCount,1,name);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture));
+            Assert.IsTrue(importer.sRGBTexture && importer.alphaIsTransparency && importer.DoesSourceTextureHaveAlpha(),name);
+            Assert.AreEqual(TextureImporterAlphaSource.FromInput,importer.alphaSource,name);
+            Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeU,name);
+            Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeV,name);
+            Assert.AreEqual(FilterMode.Trilinear,importer.filterMode,name);
+            var android = importer.GetPlatformTextureSettings("Android");
+            Assert.IsTrue(android.overridden,name);
+            Assert.AreEqual(512,android.maxTextureSize,name);
+            Assert.AreEqual(TextureImporterFormat.ETC2_RGBA8,android.format,name);
+        }
+
+        [Test] public void DirectionalReferenceAtlasesStayOutsideResourcesAndSceneDependencies()
+        {
+            var scenes = EditorBuildSettings.scenes.Where(scene=>scene.enabled).Select(scene=>scene.path).ToArray();
+            var dependencies = AssetDatabase.GetDependencies(scenes);
+            foreach (var name in new[] { "HeroesMain_Back","HeroesMain_Side","HeroesAndMinions_Back","HeroesAndMinions_Side" })
             {
-                var texture = Resources.Load<Texture2D>("UnitSprites/"+name);
-                Assert.IsNotNull(texture,name);
-                Assert.AreEqual(512,texture.width,name);
-                Assert.AreEqual(512,texture.height,name);
-                Assert.Greater(texture.mipmapCount,1,name);
-                var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture));
-                Assert.IsTrue(importer.sRGBTexture && importer.alphaIsTransparency && importer.DoesSourceTextureHaveAlpha(),name);
-                Assert.AreEqual(TextureImporterAlphaSource.FromInput,importer.alphaSource,name);
-                Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeU,name);
-                Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeV,name);
-                Assert.AreEqual(FilterMode.Trilinear,importer.filterMode,name);
-                var android = importer.GetPlatformTextureSettings("Android");
-                Assert.IsTrue(android.overridden,name);
-                Assert.AreEqual(512,android.maxTextureSize,name);
-                Assert.AreEqual(TextureImporterFormat.ETC2_RGBA8,android.format,name);
+                string file = name+"_2048x2048";
+                string path = "Assets/Art/RefSupplement/"+file+".png";
+                Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<Texture2D>(path),file);
+                Assert.IsNull(Resources.Load<Texture2D>(file),file);
+                Assert.That(dependencies,Does.Not.Contain(path));
             }
         }
 

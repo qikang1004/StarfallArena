@@ -5,6 +5,22 @@ using UnityEngine.Rendering;
 
 namespace Starfall.Mobile.View
 {
+    internal enum SpriteView { Front, Side, Back }
+
+    internal readonly struct SpriteFrame
+    {
+        public readonly Mesh Mesh;
+        public readonly Material Surface;
+        public readonly float ArtworkSign;
+
+        public SpriteFrame(Mesh mesh, Material surface, bool facesLeft)
+        {
+            Mesh = mesh;
+            Surface = surface;
+            ArtworkSign = facesLeft ? -1 : 1;
+        }
+    }
+
     public sealed partial class ArenaArt : System.IDisposable
     {
         const int Ink = 0x162447, Blue = 0x2475F6, Red = 0xFB4556, Gold = 0xFFBB29;
@@ -14,7 +30,7 @@ namespace Starfall.Mobile.View
         readonly Material spriteTemplate;
         readonly Dictionary<string,Material> paintings = new Dictionary<string,Material>();
         static readonly Dictionary<(UnitKind,Team),Mesh> Models = new Dictionary<(UnitKind,Team),Mesh>();
-        static readonly Dictionary<(UnitKind,HeroId,Team),Mesh> Cards = new Dictionary<(UnitKind,HeroId,Team),Mesh>();
+        readonly Dictionary<(string,float),SpriteFrame[]> cards = new Dictionary<(string,float),SpriteFrame[]>();
         internal static readonly Quaternion CameraPlane = Quaternion.Euler(55,0,0);
         internal const float GaleScale = 1.14f;
         internal enum FootTile { Blue, Red, Gold, Shadow }
@@ -30,6 +46,9 @@ namespace Starfall.Mobile.View
 
         public void Dispose()
         {
+            foreach (var views in cards.Values)
+                foreach (var frame in views) Object.Destroy(frame.Mesh);
+            cards.Clear();
             foreach (var surface in paintings.Values) Object.Destroy(surface);
             paintings.Clear();
         }
@@ -59,53 +78,66 @@ namespace Starfall.Mobile.View
         internal static bool FacesLeft(UnitKind kind, Team team, HeroId id = HeroId.Starbud) =>
             kind != UnitKind.Hero || id == HeroId.Dusk || id == HeroId.Moss || id == HeroId.Starbud && team == Team.Red;
 
-        Transform Painting(Transform root, UnitKind kind, Team team, HeroId id = HeroId.Starbud)
+        SpritePose Painting(Transform root, UnitKind kind, Team team, HeroId id = HeroId.Starbud)
         {
             bool red = team == Team.Red;
             // Height is measured in the camera plane. Remove only the clear bottom gutter.
             // Horizontal pivots follow the shoes, excluding weapons and trailing scarves.
-            (string name, float size, int footX, int bottom) = kind switch
+            (string name, float size, int front, int side, int back) = kind switch
             {
-                UnitKind.Minion => red ? ("minion_red",1.10f,284,490) : ("minion_blue",1.10f,303,490),
-                UnitKind.Monster => ("creep_mushroom",1.31f,240,490),
-                UnitKind.Boss => ("creep_mushroom",1.91f,240,490),
-                UnitKind.Tower => (red ? "tower_red" : "tower_blue",2.75f,256,494),
-                UnitKind.Base => (red ? "core_red" : "core_blue",3.34f,256,494),
+                UnitKind.Minion => red ? ("minion_red",1.10f,284,240,244) : ("minion_blue",1.10f,303,188,200),
+                UnitKind.Monster => ("creep_mushroom",1.31f,240,266,263),
+                UnitKind.Boss => ("creep_mushroom",1.91f,240,266,263),
+                UnitKind.Tower => (red ? "tower_red" : "tower_blue",2.75f,256,0,0),
+                UnitKind.Base => (red ? "core_red" : "core_blue",3.34f,256,0,0),
                 _ => id switch
                 {
-                    HeroId.Starbud => red ? ("hero_flamehorn",2.70f,292,490) : ("hero_starbud",2.76f,211,490),
-                    HeroId.Ember => ("hero_ember",3.00f,252,490),
-                    HeroId.Gale => ("hero_gale",2.40f*GaleScale,261,490),
-                    HeroId.Tide => ("hero_tide",2.74f,238,490),
-                    HeroId.Moss => ("hero_moss",2.72f,262,490),
-                    HeroId.Dusk => ("hero_dusk",2.76f,238,490),
+                    HeroId.Starbud => red ? ("hero_flamehorn",2.70f,292,207,215) : ("hero_starbud",2.76f,211,223,221),
+                    HeroId.Ember => ("hero_ember",3.00f,252,270,240),
+                    HeroId.Gale => ("hero_gale",2.40f*GaleScale,261,286,301),
+                    HeroId.Tide => ("hero_tide",2.74f,238,263,245),
+                    HeroId.Moss => ("hero_moss",2.72f,262,257,297),
+                    HeroId.Dusk => ("hero_dusk",2.76f,238,202,305),
                     _ => throw new System.ArgumentOutOfRangeException(nameof(id))
                 }
             };
+            bool structure = kind == UnitKind.Base || kind == UnitKind.Tower;
+            // Boss and camp share the textures, but their cards have different world sizes.
+            if (!cards.TryGetValue((name,size),out var views))
+            {
+                bool brighten = name == "minion_red";
+                views = structure
+                    ? new[] { Frame(name,size,front,494,false,false) }
+                    : new[] {
+                        Frame(name,size,front,490,FacesLeft(kind,team,id),brighten),
+                        Frame(name+"_side",size,side,490,false,brighten),
+                        Frame(name+"_back",size,back,490,false,brighten)
+                    };
+                cards.Add((name,size),views);
+            }
+            var first = views[(int)SpriteView.Front];
+            var body = Place(first.Mesh,root,first.Surface);
+            body.localRotation = CameraPlane;
+            if (structure)
+                // The front lip of the painted pedestal sits in front of the shadow centre.
+                body.localPosition = Vector3.back*(kind == UnitKind.Base ? .89f : .60f);
+            return new SpritePose(body,team,views);
+        }
+
+        SpriteFrame Frame(string name, float size, int footX, int bottom, bool facesLeft, bool brighten)
+        {
             if (!paintings.TryGetValue(name,out var surface))
             {
                 var texture = Resources.Load<Texture2D>("UnitSprites/"+name);
                 if (!texture) throw new System.InvalidOperationException("Missing unit painting: "+name);
                 // The template and texture are shared assets. Only one material per painting per match.
                 paintings[name] = surface = new Material(spriteTemplate) { name = name, mainTexture = texture };
-                if (name == "minion_red") surface.SetColor("_Tint",new Color(1.12f,1,.96f,1));
+                if (brighten) surface.SetColor("_Tint",new Color(1.12f,1,.96f,1));
             }
-            var key = (kind,id,team);
-            if (!Cards.TryGetValue(key,out var mesh) || !mesh)
-            {
-                var b = new Batch();
-                b.Card(new RectInt(0,0,512,bottom),Vector3.right*((256-footX)*size/512),
-                    Vector3.right*(size*.5f),Vector3.up*(bottom*size/512),false,White,512);
-                Cards[key] = mesh = b.Finish("Body");
-            }
-            var body = Place(mesh,root,surface);
-            body.localRotation = CameraPlane;
-            if (kind == UnitKind.Base || kind == UnitKind.Tower)
-                // The front lip of the painted pedestal sits in front of the shadow centre.
-                body.localPosition = Vector3.back*(kind == UnitKind.Base ? .89f : .60f);
-            else if (FacesLeft(kind,team,id) != (team != Team.Blue))
-                body.localScale = V(-1,1,1);
-            return body;
+            var b = new Batch();
+            b.Card(new RectInt(0,0,512,bottom),Vector3.right*((256-footX)*size/512),
+                Vector3.right*(size*.5f),Vector3.up*(bottom*size/512),false,White,512);
+            return new SpriteFrame(b.Finish("Body"),surface,facesLeft);
         }
 
         public HeroMotion CreateHero(Team team, Transform parent, HeroId id = HeroId.Starbud)
@@ -114,8 +146,11 @@ namespace Starfall.Mobile.View
             return new HeroMotion(root,Painting(root,UnitKind.Hero,team,id),team,id);
         }
 
-        public Transform CreateModel(UnitKind kind, Team team, Transform parent)
+        public Transform CreateModel(UnitKind kind, Team team, Transform parent) => CreateModel(kind,team,parent,out _);
+
+        internal Transform CreateModel(UnitKind kind, Team team, Transform parent, out SpritePose sprite)
         {
+            sprite = null;
             if (kind == UnitKind.Hero) return CreateHero(team,parent).Root;
             bool summon = kind == UnitKind.Anchor || kind == UnitKind.Wall || kind == UnitKind.Clone;
             bool structure = kind == UnitKind.Tower || kind == UnitKind.Base;
@@ -146,7 +181,7 @@ namespace Starfall.Mobile.View
                 var shadow = FootDecal(FootTile.Shadow,model,kind+" shadow");
                 shadow.localScale = V(scale,1,scale);
             }
-            Painting(model,kind,team);
+            sprite = Painting(model,kind,team);
             return model;
         }
 

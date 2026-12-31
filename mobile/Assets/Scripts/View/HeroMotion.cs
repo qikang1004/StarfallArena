@@ -6,30 +6,64 @@ namespace Starfall.Mobile.View
     // Pose only the painting. Neither the ground contact nor the hit-test root moves with it.
     internal sealed class SpritePose
     {
+        const float Boundary = .42f, Hysteresis = .08f;
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         static readonly int TintId = Shader.PropertyToID("_Tint");
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         readonly Renderer skin;
+        readonly MeshFilter filter;
+        readonly SpriteFrame[] frames;
         readonly Color baseTint;
-        readonly float artworkSign;
         readonly float initialFacing;
         float facing;
-        bool tinted;
+        bool tinted, hasDirection;
         public Transform Body { get; }
+        public SpriteView View { get; private set; }
 
-        public SpritePose(Transform body, Team team)
+        public SpritePose(Transform body, Team team, SpriteFrame[] frames)
         {
             Body = body;
+            this.frames = frames;
             skin = body.GetComponent<Renderer>();
+            filter = body.GetComponent<MeshFilter>();
             baseTint = skin.sharedMaterial.GetColor(TintId);
             initialFacing = facing = team == Team.Blue ? 1 : -1;
-            artworkSign = body.localScale.x * facing;
+            if (frames.Length > 1) Body.localScale = new Vector3(frames[0].ArtworkSign*facing,1,1);
         }
 
         public void Reset()
         {
             facing = initialFacing;
+            hasDirection = false;
+            Select(SpriteView.Front);
+            Set(Vector3.zero,Vector3.zero,0,1,1);
             Shade(0);
+        }
+
+        void Select(SpriteView view)
+        {
+            if (view == View) return;
+            View = view;
+            var frame = frames[(int)view];
+            skin.sharedMaterial = frame.Surface;
+            filter.sharedMesh = frame.Mesh;
+        }
+
+        void Face(Vector3 direction)
+        {
+            if (frames.Length == 1) return;
+            float length = Mathf.Sqrt(direction.x*direction.x + direction.z*direction.z);
+            if (length < .001f) return;
+            float z = direction.z/length;
+            // Keep the last horizontal sign around vertical, even when the stick drifts across zero.
+            if (Mathf.Abs(direction.x) > length*Hysteresis) facing = Mathf.Sign(direction.x);
+            // First heading uses the nominal cut. After that, leave Side at .50 and return at .34.
+            var diagonal = z > 0 ? SpriteView.Back : SpriteView.Front;
+            float cut = Boundary;
+            if (hasDirection && View == SpriteView.Side) cut += Hysteresis;
+            else if (hasDirection && View == diagonal) cut -= Hysteresis;
+            hasDirection = true;
+            Select(Mathf.Abs(z) > cut ? diagonal : SpriteView.Side);
         }
 
         public void Shade(float flash, float opacity = 1, bool empowered = false)
@@ -50,7 +84,7 @@ namespace Starfall.Mobile.View
 
         public void Set(Vector3 direction, Vector3 offset, float lean, float width, float height, float roll = 0)
         {
-            if (Mathf.Abs(direction.x) > .01f) facing = Mathf.Sign(direction.x);
+            Face(direction);
             var rotation = Quaternion.AngleAxis(-facing*(lean+roll),Vector3.forward);
             if (roll != 0)
             {
@@ -59,7 +93,7 @@ namespace Starfall.Mobile.View
             }
             Body.localRotation = ArenaArt.CameraPlane*rotation;
             Body.localPosition = ArenaArt.CameraPlane*offset;
-            Body.localScale = new Vector3(artworkSign*facing*width,height,1);
+            Body.localScale = new Vector3(frames[(int)View].ArtworkSign*facing*width,height,1);
         }
 
         // Orthographic projection of a ground vector into the local plane of the painting.
@@ -74,15 +108,15 @@ namespace Starfall.Mobile.View
         readonly GaleRig gale;
         readonly SpritePose pose;
         Ability? skill;
-        Vector3 aim, lastMove;
+        Vector3 aim;
         float clock, stride, running, action, duration, recoil, death, spawn, moving;
         bool dead, initialized;
 
-        internal HeroMotion(Transform root, Transform body, Team team, HeroId id)
+        internal HeroMotion(Transform root, SpritePose pose, Team team, HeroId id)
         {
             Root = root;
-            pose = new SpritePose(body,team);
-            if (id == HeroId.Gale) gale = new GaleRig(body);
+            this.pose = pose;
+            if (id == HeroId.Gale) gale = new GaleRig(pose);
             clock = team == Team.Red ? 1.4f : 0;
         }
 
@@ -116,10 +150,10 @@ namespace Starfall.Mobile.View
             {
                 dead = fallen;
                 death = action = running = moving = recoil = stride = 0;
-                aim = lastMove = Vector3.zero;
+                aim = Vector3.zero;
                 skill = null;
                 spawn = dead ? 0 : .4f;
-                pose.Reset();
+                if (!dead) pose.Reset();
             }
             if (dead)
             {
@@ -132,11 +166,7 @@ namespace Starfall.Mobile.View
             }
             clock += dt;
             // A 30 Hz opponent can be stationary between two rendered steps.
-            if (movement.sqrMagnitude > .01f)
-            {
-                moving = .04f;
-                lastMove = movement;
-            }
+            if (movement.sqrMagnitude > .01f) moving = .04f;
             else moving = Mathf.Max(0,moving-dt);
             running = Mathf.MoveTowards(running,moving > 0 && !hero.Rolling ? 1 : 0,dt*12);
             stride += dt*running*(10+hero.MoveSpeed);
@@ -160,7 +190,8 @@ namespace Starfall.Mobile.View
                         break;
                 }
             }
-            var facing = strike > 0 && aim.sqrMagnitude > .01f ? aim : running > 0 ? lastMove : Vector3.zero;
+            // The stride can ease out after stopping. Only a fresh movement may override the last aim.
+            var facing = strike > 0 && aim.sqrMagnitude > .01f ? aim : movement;
             if (aiming.sqrMagnitude > .01f) facing = aiming.normalized;
             else if (hero.Charging)
             {
