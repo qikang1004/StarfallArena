@@ -74,10 +74,12 @@ namespace Starfall.Mobile.Tests
                         for (int frame=0;frame<8;frame++)
                         {
                             game.Advance(1f/60);
-                            Assert.AreEqual(file,skin.sharedMaterial.mainTexture.name);
+                            string texture = skin.sharedMaterial.mainTexture.name;
+                            bool running = texture != file;
+                            if (running) StringAssert.IsMatch("^"+file+"_run_[0-5]$",texture);
                             Assert.AreEqual(sign,Mathf.Sign(body.localScale.x),file);
                             var bounds = filter.sharedMesh.bounds;
-                            var shoe = body.TransformPoint(bounds.min+Vector3.right*(footX*bounds.size.x/512));
+                            var shoe = body.TransformPoint(bounds.min+Vector3.right*((running ? 256 : footX)*bounds.size.x/512));
                             Assert.AreEqual(ring.position.x,shoe.x,.0001f,file);
                             Assert.AreEqual(ring.position,body.parent.position);
                             Assert.AreEqual(0,bounds.min.y,.0001f,file);
@@ -104,10 +106,12 @@ namespace Starfall.Mobile.Tests
             game.Stick.OnDrag(move);
             game.Advance(1f/60);
             var skin = body.GetComponent<Renderer>();
-            Assert.AreEqual("hero_starbud_back",skin.sharedMaterial.name);
+            StringAssert.IsMatch("^hero_starbud_back(_run_[0-5])?$",skin.sharedMaterial.mainTexture.name);
             game.Stick.OnPointerUp(move);
             game.Advance(1f/60);
-            Assert.AreEqual("hero_starbud_back",skin.sharedMaterial.name);
+            StringAssert.IsMatch("^hero_starbud_back(_run_[0-5])?$",skin.sharedMaterial.mainTexture.name);
+            game.Advance(.2f);
+            Assert.AreEqual("hero_starbud_back",skin.sharedMaterial.mainTexture.name);
             yield return null;
         }
 
@@ -188,15 +192,21 @@ namespace Starfall.Mobile.Tests
             {
                 var bodies = world.Cast<Transform>().Where(t=>t.name==team+" Minion")
                     .Select(t=>t.Find("Body")).ToArray();
-                Assert.Greater(bodies.Length,1);
-                var surface = bodies[0].GetComponent<Renderer>().sharedMaterial;
+                Assert.AreEqual(9,bodies.Length);
                 bool red = team==Team.Red;
-                Assert.AreEqual(red ? "minion_red_side" : "minion_blue_side",surface.mainTexture.name);
-                Assert.AreEqual(red ? new Color(1.12f,1,.96f) : Color.white,surface.GetColor("_Tint"));
-                foreach (var body in bodies)
+                string prefix = red ? "minion_red" : "minion_blue";
+                foreach (bool ranged in new[] {false,true})
                 {
-                    Assert.AreSame(surface,body.GetComponent<Renderer>().sharedMaterial);
-                    Assert.AreEqual(red ? -1 : 1,Mathf.Sign(body.localScale.x));
+                    string file = prefix+(ranged ? "_ranged" : "")+"_side";
+                    var members = bodies.Where(b=>b.GetComponent<Renderer>().sharedMaterial.mainTexture.name==file).ToArray();
+                    Assert.AreEqual(ranged ? 3 : 6,members.Length,file);
+                    var surface = members[0].GetComponent<Renderer>().sharedMaterial;
+                    if (!ranged) Assert.AreEqual(red ? new Color(1.12f,1,.96f) : Color.white,surface.GetColor("_Tint"));
+                    foreach (var body in members)
+                    {
+                        Assert.AreSame(surface,body.GetComponent<Renderer>().sharedMaterial);
+                        Assert.AreEqual(red ? -1 : 1,Mathf.Sign(body.localScale.x));
+                    }
                 }
             }
             yield return null;

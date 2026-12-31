@@ -51,13 +51,47 @@ namespace Starfall.Mobile.Tests
                 AssertUnitPainting(name+"_"+direction);
         }
 
-        static void AssertUnitPainting(string name)
+        [Test] public void GeminiPaintingsAreCompleteAndKeepTheirTransparency()
         {
-            var texture = Resources.Load<Texture2D>("UnitSprites/"+name);
+            foreach (string view in new[] {"","_side","_back"})
+            {
+                foreach (string unit in new[] {"boss_startide","minion_blue_ranged","minion_red_ranged"})
+                    AssertUnitPainting(unit+view);
+                foreach (string hero in new[] {"starbud","gale"})
+                    for (int frame=0;frame<6;frame++)
+                        AssertUnitPainting($"hero_{hero}{view}_run_{frame}","RunCycles");
+            }
+            foreach (var sheet in new[] {"Rocks","Bushes","Trees","Riverbank","Bridge","River_Plants"})
+                for (int slot=0;slot<4;slot++)
+                    AssertUnitPainting($"Environment_{sheet}_A_{slot}","EnvSprites");
+            foreach (var sheet in new[] {"Summons_A","core_blue_parts","core_red_parts","tower_blue_parts","tower_red_parts"})
+                for (int slot=0;slot<4;slot++)
+                    AssertUnitPainting($"{sheet}_{slot}","StructureParts");
+            foreach (string hero in new[] {"starbud","flamehorn","ember","gale","tide","moss","dusk"})
+            {
+                AssertUnitPainting("Portrait_"+hero,"Portraits",256);
+                for (int slot=0;slot<4;slot++) AssertUnitPainting($"VFX_{hero}_{slot}","VFX",256);
+            }
+            for (int item=0;item<5;item++) AssertUnitPainting("Shop_Items_"+item,"ShopIcons",256);
+            Assert.IsNull(Resources.Load<Texture2D>("ShopIcons/Shop_Items_5"));
+            var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Strokes.mat");
+            Assert.IsFalse(ShaderUtil.ShaderHasError(material.shader));
+            var brushes = Resources.Load<Texture2D>("VFX/BrushAtlas");
+            Assert.AreSame(brushes,material.GetTexture("_BrushAtlas"));
+            Assert.AreEqual(2048,brushes.width);
+            Assert.AreEqual(1024,brushes.height);
+            Assert.AreEqual(1,brushes.mipmapCount);
+            var cover = Resources.Load<Texture2D>("Loading/StarlitValley");
+            Assert.AreEqual(16f/9, (float)cover.width/cover.height,.005f);
+        }
+
+        static void AssertUnitPainting(string name, string folder = "UnitSprites", int size = 512)
+        {
+            var texture = Resources.Load<Texture2D>(folder+"/"+name);
             Assert.IsNotNull(texture,name);
-            Assert.AreEqual(512,texture.width,name);
-            Assert.AreEqual(512,texture.height,name);
-            Assert.Greater(texture.mipmapCount,1,name);
+            Assert.AreEqual(size,texture.width,name);
+            Assert.AreEqual(size,texture.height,name);
+            Assert.AreEqual(size==512,texture.mipmapCount>1,name);
             var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture));
             Assert.IsTrue(importer.sRGBTexture && importer.alphaIsTransparency && importer.DoesSourceTextureHaveAlpha(),name);
             Assert.AreEqual(TextureImporterAlphaSource.FromInput,importer.alphaSource,name);

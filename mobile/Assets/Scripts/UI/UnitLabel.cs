@@ -13,7 +13,10 @@ namespace Starfall.Mobile.UI
         int previous;
         public float Lift { get; private set; }
         // Only the artwork grew. Keep the original vertical extent for screen picking.
-        public static float BarHeight(UnitKind kind) => kind == UnitKind.Hero ? 4.92f : Height(kind);
+        public static float BarHeight(UnitKind kind) => kind switch
+        {
+            UnitKind.Hero => 4.92f, UnitKind.Boss => 4.45f, _ => Height(kind)
+        };
         public static float Height(UnitKind kind) => kind switch
         {
             UnitKind.Hero => 4.27f, UnitKind.Minion => 1.89f, UnitKind.Tower => 3.72f,
@@ -25,7 +28,7 @@ namespace Starfall.Mobile.UI
         {
             bool hero = unit.Kind == UnitKind.Hero, minion = unit.Kind == UnitKind.Minion;
             Color tint = unit.Team == Team.Blue ? Aqua : unit.Team == Team.Red ? Coral : Gold;
-            float d = hero ? 17 : minion ? 5 : unit.Kind == UnitKind.Base ? 14 : unit.Structure ? 10 : 8;
+            float d = hero ? 22 : minion ? 5 : unit.Kind == UnitKind.Base ? 14 : unit.Structure ? 10 : 8;
             // Ten ring segments must not cover the minimap with markers.
             if (unit.Kind != UnitKind.Wall)
             {
@@ -33,7 +36,8 @@ namespace Starfall.Mobile.UI
                 if (unit.Structure) marker.localRotation = Quaternion.Euler(0,0,45);
                 var center = Disk(marker,0,0,d-(minion?1:3),tint);
                 if (unit.Structure) center.sprite = null;
-                if (hero) Disk(marker,0,0,8,Ink,Icon.Star);
+                if (unit is MobileHero champion)
+                    ClippedPortrait(marker,0,0,d-6,MobileHud.Portrait(champion.Id,champion.Team));
                 else marker.SetSiblingIndex(12);
             }
             root = Rect(hud.World,"Health",Center,0,0,0,0);

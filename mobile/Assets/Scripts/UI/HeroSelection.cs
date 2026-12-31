@@ -31,11 +31,14 @@ namespace Starfall.Mobile.UI
         };
 
         static readonly Sprite[] models = new Sprite[Heroes.Length], faces = new Sprite[Heroes.Length];
+        static Sprite flamehornPortrait;
+        static readonly string[] portraitNames = { "starbud", "ember", "tide", "gale", "moss", "dusk" };
         // SkillAtlas rows follow HeroId. Columns are passive, Q, W, E, R and one spare.
         static readonly Sprite[,] skills = new Sprite[Heroes.Length,5];
         static void LoadHeroArt()
         {
-            if (models[0] && models[0].texture && skills[0,0] && skills[0,0].texture) return;
+            if (models[0] && models[0].texture && skills[0,0] && skills[0,0].texture &&
+                flamehornPortrait && flamehornPortrait.texture) return;
             var atlas = Resources.Load<Texture2D>("HeroAtlas");
             var spells = Resources.Load<Texture2D>("SkillAtlas");
             Sprite Tile(Texture2D sheet,int column,int row,int size) => Sprite.Create(sheet,
@@ -44,12 +47,14 @@ namespace Starfall.Mobile.UI
             for (int i=0;i<Heroes.Length;i++)
             {
                 models[i] = Tile(atlas,i%4,i/4,256);
-                if (i>0) faces[i] = Tile(atlas,(5+i)%4,(5+i)/4,256);
+                faces[i] = LoadSprite("Portraits/Portrait_"+portraitNames[i]);
                 for (int j=0;j<5;j++) skills[i,j] = Tile(spells,j,i,128);
             }
+            flamehornPortrait = LoadSprite("Portraits/Portrait_flamehorn");
         }
 
-        static Sprite Portrait(HeroId id) => id==HeroId.Starbud ? SpriteFor(Icon.Portrait) : faces[(int)id];
+        internal static Sprite Portrait(HeroId id, Team team = Team.Blue) =>
+            id == HeroId.Starbud && team == Team.Red ? flamehornPortrait : faces[(int)id];
         static Sprite SkillIcon(HeroId id,int slot) => skills[(int)id,slot+1];
         static string OpponentName(HeroId id) => id == HeroId.Starbud ? "焰角" : Heroes[(int)id].name;
         public string HeroName => Heroes[(int)match.Player.Id].name;
@@ -60,7 +65,7 @@ namespace Starfall.Mobile.UI
         HeroId preview, opponent;
         Text rival;
         bool returnToMenu;
-        Image model, backdrop, traitIcon;
+        Image model, backdrop, traitIcon, rivalPortrait;
         Text title, role, trait, passive, confirm, prompt;
         readonly Image[] portraits = new Image[Heroes.Length], icons = new Image[4];
         readonly Text[] names = new Text[4], descriptions = new Text[4];
@@ -70,7 +75,7 @@ namespace Starfall.Mobile.UI
         {
             chooseButton = Plate(safe,"Choose hero",TopLeft,110,-320,188,68,Gold,Hex(0xf4ac37));
             Disk(chooseButton,-60,1,51,Ink);
-            Disk(chooseButton,-60,1,46,White).sprite = Portrait(match.Player.Id);
+            ClippedPortrait(chooseButton,-60,1,46,Portrait(match.Player.Id));
             Kit.Label(chooseButton,"选择英雄",22,19,2,Ink);
             Kit.Label(chooseButton,"›",30,73,3,Ink);
             Bind(chooseButton,driver.ChooseHero);
@@ -91,7 +96,9 @@ namespace Starfall.Mobile.UI
             Disk(panel,-484,251,36,Gold,Icon.Star);
             Kit.Label(panel,"选择英雄",32,-388,251,White);
             var cycle = Plate(panel,"Next opponent",Center,-142,251,233,56,Coral,Navy);
-            rival=Kit.Label(cycle,"",20,0,1,White);
+            Disk(cycle,-87,1,39,Coral);
+            rivalPortrait = ClippedPortrait(cycle,-87,1,35,Portrait(match.Bot.Id,Team.Red));
+            rival=Kit.Label(cycle,"",20,18,1,White);
             Bind(cycle,()=>ShowOpponent((HeroId)(((int)opponent+1)%Heroes.Length)));
             ImageAt(panel,"Divider",Hex(0x355073),-5,0,2,524);
             for (int i=0;i<Heroes.Length;i++)
@@ -101,7 +108,7 @@ namespace Starfall.Mobile.UI
                 portraits[i]=card.GetChild(0).GetComponent<Image>();
                 Disk(card,0,29,116,Hex(Heroes[i].color));
                 Disk(card,0,29,111,Ink);
-                Disk(card,0,29,108,White).sprite=Portrait(id);
+                ClippedPortrait(card,0,29,108,Portrait(id));
                 Kit.Label(card,Heroes[i].name,24,0,-44,White);
                 Kit.Label(card,Heroes[i].role,17,0,-73,Hex(Heroes[i].color));
                 Bind(card,()=>Preview(id));
@@ -150,6 +157,7 @@ namespace Starfall.Mobile.UI
         void ShowOpponent(HeroId id)
         {
             opponent=id;
+            rivalPortrait.sprite = Portrait(id,Team.Red);
             rival.text="对手  ·  "+OpponentName(id)+"   ›";
         }
 

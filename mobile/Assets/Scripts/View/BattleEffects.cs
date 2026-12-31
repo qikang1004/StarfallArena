@@ -7,6 +7,7 @@ namespace Starfall.Mobile.View
     public sealed partial class BattleEffects
     {
         enum Sound { Tap, Strike, Death, Bolt, Ward, Dash, Storm, Pulse, Block, Passive, Bow, Gust, FullDraw, Windstorm }
+        enum Painting { Projectile, Trail, Burst, Fragments }
         struct Effect
         {
             public Sound cue;
@@ -87,6 +88,7 @@ namespace Starfall.Mobile.View
                 ? Palette(hero) : (passive ? Gold : Tint(attacker.Team), passive ? Amber : Shade(attacker.Team));
             effects[SpellSlots+hitSlot] = new Effect {
                 cue = cue, start = attack && !arrow || passive ? Center(attacker) : end, end = end,
+                caster = attacker as MobileHero,
                 windHit = hit.Damage>0 && victim.IsAlive && attacker is MobileHero wind && wind.Id==HeroId.Gale,
                 color = light, shade = dark,
                 life = !victim.IsAlive ? .56f : bolt || passive ? .34f : .23f, size = size };
@@ -166,8 +168,12 @@ namespace Starfall.Mobile.View
                     continue;
                 }
                 float progress = effect.age/effect.life;
-                if (effect.windHit) WindHit(effect,progress);
-                else if (index >= SpellSlots) Impact(effect,progress);
+                if (index >= SpellSlots)
+                {
+                    if (effect.windHit) WindHit(effect,progress);
+                    else Impact(effect,progress);
+                    if (effect.caster != null && effect.size >= .1f) PaintedHit(effect,progress);
+                }
                 else
                 {
                     // Capture the posed bow once. Later movement must not drag a resolved shot.
@@ -201,17 +207,20 @@ namespace Starfall.Mobile.View
                     break;
                 case EffectKind.Roll:
                     WindTrail(effect.start,effect.end,remaining);
+                    PaintedTrail(effect.caster, effect.start, effect.end, .68f, remaining);
                     break;
                 case EffectKind.Bounce:
                     Bolt(effect,progress);
                     break;
                 case EffectKind.Counter:
                     Comet(effect.start,effect.end,.58f*remaining,Fade(Gold,remaining),effect.shade);
+                    PaintedTrail(effect.caster, effect.start, effect.end, .45f, remaining);
                     Sparks(effect.start+Foreground,1.86f,progress,12,Gold);
                     Sparks(effect.end+Foreground,1.12f,progress,7,effect.color);
                     break;
                 case EffectKind.Parry:
                     mesh.Band(effect.start+Foreground,1.2f,1.25f+progress*.42f,Fade(Gold,remaining),Fade(Lemon,0));
+                    Paint(effect.caster, Painting.Burst, effect.start+Foreground, Vector3.right, .96f, .96f, .65f*remaining);
                     break;
                 case EffectKind.Heal:
                     Cross(effect.end+Foreground+ScreenUp*progress,.25f+.1f*remaining,Fade(Mint,remaining));
@@ -225,6 +234,7 @@ namespace Starfall.Mobile.View
                     break;
                 case EffectKind.Hunt:
                     Dash(effect,progress);
+                    PaintedBurst(effect.caster, effect.end+Foreground, 1.2f, progress);
                     for(int side=-1;side<=1;side+=2)
                     {
                         var d=(ScreenUp+Vector3.right*side)*remaining;
@@ -235,6 +245,66 @@ namespace Starfall.Mobile.View
                     Shockwave(effect,progress);
                     break;
             }
+        }
+
+        static int BrushRow(MobileHero hero)
+        {
+            // Order matches HEROES in bake_gemini_v2.py. Red Starbud is Flamehorn.
+            return hero.Id switch
+            {
+                HeroId.Starbud => hero.Team == Team.Red ? 1 : 0,
+                HeroId.Ember => 2,
+                HeroId.Gale => 3,
+                HeroId.Tide => 4,
+                HeroId.Moss => 5,
+                HeroId.Dusk => 6,
+                _ => 0
+            };
+        }
+
+        void Paint(MobileHero hero, Painting painting, Vector3 center, Vector3 direction,
+            float halfLength, float halfWidth, float opacity)
+        {
+            var along = Vector3.ProjectOnPlane(direction,Front).normalized;
+            if (along == Vector3.zero) along = Vector3.right;
+            var across = Vector3.Cross(along,Front);
+            mesh.PaintedStamp(BrushRow(hero)*4+(int)painting,center,
+                along*halfLength,across*halfWidth,Fade(Color.white,opacity));
+        }
+
+        void PaintedTrail(MobileHero hero, Vector3 tail, Vector3 head, float width, float opacity)
+        {
+            var path = Vector3.ProjectOnPlane(head-tail,Front);
+            float length = path.magnitude;
+            if (length < .05f) return;
+            float extent = Mathf.Min(length*.7f,3.4f);
+            Paint(hero,Painting.Trail,head-path/length*(extent*.59f)+Front*.16f,path,
+                extent,width,opacity);
+        }
+
+        void PaintedBurst(MobileHero hero, Vector3 center, float size, float progress)
+        {
+            float fade = 1-progress;
+            float swell = size*(.78f+.36f*progress);
+            Paint(hero,Painting.Burst,center,Vector3.right,swell,swell,.91f*fade*fade);
+            float spread = size*(.63f+.92f*progress);
+            Paint(hero,Painting.Fragments,center+ScreenUp*(size*progress*.31f),
+                Direction(ScreenUp,progress*.7f),spread,spread,fade*Mathf.Min(1,progress*7+.22f));
+        }
+
+        void PaintedHit(Effect effect,float progress)
+        {
+            var center = effect.end+Foreground;
+            if (effect.start != effect.end && effect.age < .15f)
+            {
+                float travel = effect.age/.15f;
+                var tail = Vector3.Lerp(effect.start,effect.end,travel*travel)+Foreground;
+                PaintedTrail(effect.caster,tail,center,.36f,1-travel);
+                var path = effect.end-effect.start;
+                float size = .72f*(1-.47f*travel);
+                Paint(effect.caster,Painting.Projectile,center,path,size,size,1-travel);
+            }
+            PaintedBurst(effect.caster,center,effect.size*1.19f,progress);
         }
 
         void Recall(float remaining)
@@ -292,6 +362,8 @@ namespace Starfall.Mobile.View
             }
             var point=origin+Direction(Vector3.forward,head)*r;
             Flash(point,.85f*fade,head,Fade(Gold,fade));
+            Paint(effect.caster,Painting.Projectile,point+Front*.32f,
+                Direction(ScreenUp,head),.74f,.74f,.92f*fade);
         }
 
         void Sparks(Vector3 center, float radius, float progress, int count, Color color)
@@ -384,12 +456,14 @@ namespace Starfall.Mobile.View
             var middle=(tail+head)*.5f;
             mesh.Stream(tail,middle,head,.98f*remain,Fade(effect.color,remain));
             Comet(tail,head,.46f*remain,Fade(effect.color,remain),effect.shade);
+            PaintedTrail(effect.caster,tail+Foreground,head+Foreground,.65f,remain);
             head += Foreground;
             Glow(head,1.12f*remain,Fade(effect.color,remain));
             var path = effect.end-effect.start;
             bool star = effect.caster.Id == HeroId.Starbud;
             if (star) mesh.Star(head,.64f*(1-progress*progress),progress*4,Fade(Gold,remain),Fade(effect.shade,remain));
             Emblem(effect,head,(star ? .51f : .68f)*(1-progress*progress),star ? progress*4 : Mathf.Atan2(path.z*.819f,path.x),remain);
+            Paint(effect.caster,Painting.Projectile,head,path,.93f,.93f,remain);
             for (int index = 0; index < 6; index++)
             {
                 var side = Direction(ScreenUp,index*2.4f+progress*4)*.38f;
@@ -406,6 +480,7 @@ namespace Starfall.Mobile.View
             float heading = Mathf.Atan2(path.z*.819f,path.x);
             Vector3 tail = Vector3.Lerp(effect.start,effect.end,progress*progress);
             Comet(tail,effect.end,1.18f*remain,Fade(effect.color,.89f*remain),effect.shade);
+            PaintedTrail(effect.caster,tail+Front*.26f,effect.end+Front*.26f,.95f,remain);
             for (int index = -1; index <= 1; index += 2)
             {
                 var wing = side * index * (.56f+progress*.45f);
@@ -448,6 +523,7 @@ namespace Starfall.Mobile.View
                 if(star) mesh.Star(center+Foreground,reach*.29f*heat,1.57f+progress,Fade(Lemon,heat),Fade(Gold,heat));
             }
             Sparks(center+Vector3.up*.24f,reach*.84f,progress,10,effect.color);
+            PaintedBurst(effect.caster,center+Front*.36f,Mathf.Min(reach*.92f,1.74f),progress);
         }
 
         void Play(Sound cue, Vec2 position, bool quiet = false)

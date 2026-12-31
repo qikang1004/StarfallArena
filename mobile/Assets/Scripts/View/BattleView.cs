@@ -13,7 +13,8 @@ namespace Starfall.Mobile.View
         sealed class Actor
         {
             public Transform Model;
-            public Renderer Skin;
+            public MeshRenderer[] SummonSkins;
+            public PaintedStructure Building;
             public HeroMotion Motion;
             public UnitLabel Label;
             public float Flash;
@@ -28,7 +29,7 @@ namespace Starfall.Mobile.View
         readonly ArenaArt art;
         readonly Dictionary<Unit,Actor> actors = new Dictionary<Unit,Actor>(96);
         readonly List<Unit> stale = new List<Unit>(48);
-        readonly Dictionary<(UnitKind,Team),Stack<Actor>> reserves = new Dictionary<(UnitKind,Team),Stack<Actor>>();
+        readonly Dictionary<(UnitKind,Team,bool),Stack<Actor>> reserves = new Dictionary<(UnitKind,Team,bool),Stack<Actor>>();
         readonly MaterialPropertyBlock flash = new MaterialPropertyBlock();
         readonly Transform hero, opponent, playerBoost, rivalBoost;
         readonly MeshRenderer focus;
@@ -83,12 +84,24 @@ namespace Starfall.Mobile.View
                 var motion = art.CreateHero(unit.Team,world,heroUnit.Id);
                 return new Actor { Model = motion.Root, Motion = motion, Label = new UnitLabel(unit,driver.Hud) };
             }
-            if (reserves.TryGetValue((unit.Kind,unit.Team),out var pool) && pool.Count>0) return pool.Pop();
-            var model = art.CreateModel(unit.Kind,unit.Team,world,out var sprite);
-            var actor = new Actor { Model = model, Sprite = sprite, Label = new UnitLabel(unit,driver.Hud) };
-            if (unit is SummonedUnit) actor.Skin = model.GetComponent<Renderer>();
+            var key = PoolKey(unit);
+            Actor actor;
+            if (reserves.TryGetValue(key,out var pool) && pool.Count>0)
+                actor = pool.Pop();
+            else
+            {
+                var model = art.CreateModel(unit.Kind,unit.Team,world,out var sprite,out var building,key.ranged);
+                actor = new Actor { Model = model, Sprite = sprite, Building = building, Label = new UnitLabel(unit,driver.Hud) };
+                if (unit is SummonedUnit)
+                    actor.SummonSkins = model.GetComponentsInChildren<MeshRenderer>();
+            }
+            if (unit is SummonedUnit summon && summon.Kind == UnitKind.Wall)
+                ArenaArt.PositionWall(actor.Model,summon);
             return actor;
         }
+
+        static (UnitKind kind, Team team, bool ranged) PoolKey(Unit unit) =>
+            (unit.Kind,unit.Team,unit.Kind == UnitKind.Minion && unit.Range > 1);
 
         public void Render(float dt)
         {
@@ -147,29 +160,29 @@ namespace Starfall.Mobile.View
                         lastPlayerPosition = player.Position;
                     }
                     var movement = dt > 0 && delta.sqrMagnitude > .000001f && delta.sqrMagnitude < 2
-                        ? delta.normalized : Vector3.zero;
+                        ? delta : Vector3.zero;
                     var aiming = u == player && driver.Router.Pending.HasValue && !driver.Router.Cancelling
                         ? At(driver.Router.Destination()-player.Position) : Vector3.zero;
-                    visible = actor.Motion.Animate(champion,movement,aiming,dt,match.Effects);
+                    visible = actor.Motion.Animate(champion,movement.normalized,aiming,dt,match.Effects,movement.magnitude);
+                }
+                else if (actor.Building != null)
+                {
+                    // Ruins keep their foot position after Core removes the objective's protection.
+                    visible = true;
+                    actor.Building.Pose(u,riverTime,actor.Flash*5);
+                    actor.Flash = Mathf.Max(0,actor.Flash-dt);
                 }
                 else if (actor.Sprite != null)
                 {
-                    if (!u.IsAlive) visible = !u.Structure && Fall(actor,dt);
+                    if (!u.IsAlive) visible = Fall(actor,dt);
                     else if (dt > 0) AnimateUnit(actor,u,delta,dt);
                 }
-                else if (u.IsAlive)
+                else if (u.IsAlive && actor.Flash > 0 && dt > 0)
                 {
-                    if (actor.Flash > 0)
-                    {
-                        actor.Flash = Mathf.Max(0,actor.Flash-dt);
-                        flash.SetFloat(FlashId,actor.Flash*4);
-                        actor.Skin.SetPropertyBlock(actor.Flash <= 0 ? null : flash);
-                    }
-                    if (u is SummonedUnit summon && summon.Kind==UnitKind.Wall)
-                    {
-                        t.localScale = new Vector3(summon.HalfLength,1,1);
-                        t.localRotation = Quaternion.Euler(0,-Mathf.Atan2(summon.Axis.Y,summon.Axis.X)*Mathf.Rad2Deg,0);
-                    }
+                    actor.Flash = Mathf.Max(0,actor.Flash-dt);
+                    flash.SetFloat(FlashId,actor.Flash*4);
+                    foreach (var skin in actor.SummonSkins)
+                        skin.SetPropertyBlock(actor.Flash <= 0 ? null : flash);
                 }
                 if (t.gameObject.activeSelf != visible) t.gameObject.SetActive(visible);
                 actor.Label.Draw(u,t.position,camera,driver.Hud.World.rect.size,player,match.Bot);
@@ -189,8 +202,9 @@ namespace Starfall.Mobile.View
                     a.Flash = a.Swing = a.Death = a.Stride = 0;
                     a.AttackDirection = Vector3.zero;
                     a.Sprite?.Reset();
-                    if (a.Skin) a.Skin.SetPropertyBlock(null);
-                    var key=(u.Kind,u.Team);
+                    if (a.SummonSkins != null)
+                        foreach (var skin in a.SummonSkins) skin.SetPropertyBlock(null);
+                    var key=PoolKey(u);
                     if (!reserves.TryGetValue(key,out var pool)) reserves.Add(key,pool=new Stack<Actor>());
                     pool.Push(a);
                     actors.Remove(u);
@@ -221,8 +235,6 @@ namespace Starfall.Mobile.View
             }
             sprite.Shade(actor.Flash*5);
             actor.Flash = Mathf.Max(0,actor.Flash-dt);
-            if (unit.Structure) return;
-
             bool moving = delta.sqrMagnitude > .0001f && delta.sqrMagnitude < 2;
             if (moving) actor.Stride += dt*14;
             float step = moving ? Mathf.Abs(Mathf.Sin(actor.Stride)) : 0;

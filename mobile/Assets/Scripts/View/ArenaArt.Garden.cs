@@ -139,7 +139,7 @@ namespace Starfall.Mobile.View
             }
         }
 
-        static void Bridge(Batch b, Vector3 p)
+        static void Bridge(Batch b, Vector3 p, bool paintedRails = false)
         {
             // The same 13 planks and two thresholds as bake_garden.py. The top sits
             // between the projected floor and the units' contact shadows.
@@ -166,6 +166,7 @@ namespace Starfall.Mobile.View
                 b.Quad(e-h,e,d,d-h,0x653C38);
                 b.Quad(a-h,e-h,d-h,c-h,0x522F2C);
             }
+            if (paintedRails) return;
             for (int s = -1; s <= 1; s += 2)
             {
                 var mid = p+V(0,.078f,2.03f*s);

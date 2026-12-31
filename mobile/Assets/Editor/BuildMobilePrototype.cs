@@ -74,7 +74,10 @@ namespace Starfall.Mobile.Editor
             {
                 material = new Material(Require<Shader>(Art + name + ".shader"));
                 if (name == "Strokes")
+                {
                     material.SetTexture("_WindAtlas", Require<Texture2D>(Art + "GaleWind.png"));
+                    material.SetTexture("_BrushAtlas", Require<Texture2D>("Assets/Resources/VFX/BrushAtlas.png"));
+                }
                 if (name == "Starfall")
                 {
                     material.SetTexture("_GardenMap", Require<Texture2D>(Art + "GardenFloor.png"));

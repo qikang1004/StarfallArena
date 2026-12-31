@@ -10,11 +10,21 @@ namespace Starfall.Mobile.UI
     {
         static readonly string[] Equipment = { "攻击之剑", "法术之书", "生命宝石", "疾风之靴", "魔法护符" };
         static readonly string[] Bonus = { "攻击力 +36", "法强 +70", "生命 +360", "移速 +1.1", "法力 +260" };
+        static readonly Sprite[] equipmentIcons = new Sprite[Equipment.Length];
         RectTransform overlay, shop, pause, result;
         CanvasGroup controls;
         Text storeInfo, purchase, outcome, stats;
         readonly Text[] costs = new Text[5];
         readonly Image[] inventory = new Image[6];
+
+        static Sprite EquipmentIcon(Item item)
+        {
+            int index = (int)item;
+            var icon = equipmentIcons[index];
+            if (!icon || !icon.texture)
+                equipmentIcons[index] = icon = LoadSprite("ShopIcons/Shop_Items_"+index);
+            return icon;
+        }
 
         void Action(Transform parent, string label, float x, float y, UnityAction action, bool main = true)
         {
@@ -48,7 +58,8 @@ namespace Starfall.Mobile.UI
                 var item = (Item)i;
                 var r = Plate(shop,Equipment[i],Center,(i-2)*164,42,152,228,Hex(0x547d9f),Ink);
                 Disk(r,0,56,79,Gold);
-                Disk(r,0,56,73,White,(Icon)((int)Icon.Sword+i));
+                Disk(r,0,56,73,Navy);
+                ImageAt(r,"Item art",White,0,56,68,68).sprite = EquipmentIcon(item);
                 Kit.Label(r,Equipment[i],22,0,-5,White);
                 Kit.Label(r,Bonus[i],17,0,-37,Ice);
                 costs[i] = Kit.Label(r,MatchSimulation.Price(item)+" 金币",20,0,-80,Gold);
@@ -64,6 +75,12 @@ namespace Starfall.Mobile.UI
 
             result = Plate(overlay,"Match result",Center,0,0,664,390,Gold,Navy);
             Disk(result,0,146,56,Gold,Icon.Star);
+            Disk(result,-233,51,78,Aqua);
+            Disk(result,233,51,78,Coral);
+            ClippedPortrait(result,-233,51,72,Portrait(match.Player.Id,Team.Blue));
+            ClippedPortrait(result,233,51,72,Portrait(match.Bot.Id,Team.Red));
+            Kit.Label(result,HeroName,17,-233,0,Ice);
+            Kit.Label(result,BotName,17,233,0,Coral);
             outcome = Kit.Label(result,"",53,0,75,Gold);
             stats = Kit.Label(result,"",22,0,-23,White);
             Action(result,"更换英雄",-119,-126,driver.ChooseHero,false);
@@ -86,7 +103,7 @@ namespace Starfall.Mobile.UI
             for(int i=0;i<inventory.Length;i++)
             {
                 inventory[i].enabled = i < p.Items.Count;
-                if (inventory[i].enabled) inventory[i].sprite = SpriteFor((Icon)((int)Icon.Sword+(int)p.Items[i]));
+                if (inventory[i].enabled) inventory[i].sprite = EquipmentIcon(p.Items[i]);
             }
             Refresh(0);
         }

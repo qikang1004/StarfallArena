@@ -28,6 +28,8 @@ namespace Starfall.Mobile.Tests
             yield return null;
             game = Object.FindObjectOfType<MatchDriver>();
             Assert.NotNull(game);
+            for (int i=0;game.Loading && i<300;i++) yield return null;
+            Assert.IsFalse(game.Loading,"Loading cover did not close");
             Assert.NotNull(EventSystem.current.GetComponent<InputSystemUIInputModule>());
             Assert.NotNull(game.Simulation);
             Canvas.ForceUpdateCanvases();
@@ -510,8 +512,9 @@ namespace Starfall.Mobile.Tests
             move.position+=Vector2.right*90*game.Hud.Scale;
             game.Stick.OnDrag(move);
             for(int tick=0;tick<6;tick++) game.Advance(1f/60);
-            Assert.That(Quaternion.Angle(plane,body.rotation),Is.InRange(4f,6.1f));
-            Assert.Greater(body.localPosition.y,0);
+            StringAssert.StartsWith("hero_starbud_side_run_",skin.sharedMaterial.mainTexture.name);
+            Assert.Less(Quaternion.Angle(plane,body.rotation),2f);
+            Assert.AreEqual(0,body.localPosition.y,.01f,"The run painting already contains the stride");
             Assert.Greater(body.localScale.x,0);
             Assert.Less(Vector3.Angle(body.forward,game.FollowCamera.transform.forward),.1f);
             float origin=hero.transform.position.x;
@@ -1176,6 +1179,10 @@ namespace Starfall.Mobile.Tests
                 var labels=GameObject.Find("Hero stats").GetComponentsInChildren<Text>();
                 Assert.IsTrue(System.Array.Exists(labels,t=>t.text==game.Hud.HeroName));
                 Assert.IsTrue(portraits.Add(GameObject.Find("Portrait").transform.Find("Icon").GetComponent<Image>().sprite));
+                var portrait = GameObject.Find("Portrait").transform.Find("Icon").GetComponent<Image>().sprite;
+                Assert.AreEqual("Portrait_"+id.ToString().ToLowerInvariant(),portrait.texture.name);
+                Assert.IsTrue(GameObject.Find("Minimap").GetComponentsInChildren<Image>()
+                    .Any(img=>img.sprite==portrait));
                 Assert.IsTrue(models.Add(GameObject.Find("Blue Hero").transform.Find("Body").GetComponent<MeshRenderer>().sharedMaterial.mainTexture));
                 foreach(Ability a in System.Enum.GetValues(typeof(Ability)))
                 {
@@ -1369,6 +1376,20 @@ namespace Starfall.Mobile.Tests
                 if (record) RecordTurn(body,"charge/"+(body.localScale.x<0 ? "left" : "right")+
                     (dir.y>0 ? "-back" : dir.y<0 ? "-front" : "-side"));
             }
+            game.Router.Aim(72,aim);
+            var move=Touch("Move",73);
+            game.Stick.OnPointerDown(move);
+            move.position+=Vector2.left*70*game.Hud.Scale;
+            game.Stick.OnDrag(move);
+            float stride=0;
+            for (int frame=0;frame<12;frame++)
+            {
+                game.Advance(1f/60);
+                stride=Mathf.Max(stride,body.localPosition.magnitude);
+                Assert.IsTrue(DrawnArrow(),"Walking must keep the arrow on the bow grip");
+            }
+            Assert.Greater(stride,.025f,"Walking at full draw must retain a stride");
+            game.Stick.OnPointerUp(move);
             game.Router.Release(72,aim);
             game.Advance(.1f);
             game.Advance(.05f);
@@ -1433,7 +1454,8 @@ namespace Starfall.Mobile.Tests
                         if (i==23 || i==40)
                         {
                             Assert.AreEqual(Mathf.Sign(direction.x),Mathf.Sign(body.localScale.x));
-                            Assert.That(Quaternion.Angle(body.rotation,cam.transform.rotation),Is.InRange(4f,6.1f));
+                            Assert.Less(Quaternion.Angle(body.rotation,cam.transform.rotation),2f);
+                            StringAssert.StartsWith("hero_starbud_side_run_",skin.sharedMaterial.mainTexture.name);
                         }
                         if (i==49)
                         {
@@ -1853,6 +1875,15 @@ namespace Starfall.Mobile.Tests
                 yield return null;
                 yield return null;
                 Save(cam,rt,"mobile-"+size.x);
+                var cover=game.Hud.ShowCover();
+                Canvas.ForceUpdateCanvases();
+                var bounds=cover.rectTransform.rect;
+                Assert.AreEqual((float)cover.texture.width/cover.texture.height,bounds.width/bounds.height,.001f);
+                Assert.GreaterOrEqual(bounds.width*canvas.scaleFactor,size.x-1);
+                Assert.GreaterOrEqual(bounds.height*canvas.scaleFactor,size.y-1);
+                Save(cam,rt,"gemini-v2-integration/loading-"+size.x);
+                cover.gameObject.SetActive(false);
+                Object.Destroy(cover.gameObject);
                 game.ChooseHero();
                 yield return null;
                 GameObject.Find(size.x==1560?"Pick Ember":"Pick Dusk").GetComponent<Button>().onClick.Invoke();
@@ -1886,6 +1917,9 @@ namespace Starfall.Mobile.Tests
                 {
                     game.Pause(true);
                     yield return null;
+                    var items=GameObject.FindObjectsOfType<Image>().Where(img=>img.name=="Item art")
+                        .Select(img=>img.sprite.texture.name);
+                    CollectionAssert.AreEquivalent(Enumerable.Range(0,5).Select(i=>"Shop_Items_"+i),items);
                     Save(cam,rt,"mobile-shop");
                     game.Resume();
                     Vector2 start=RectTransformUtility.WorldToScreenPoint(cam,GameObject.Find("Ability R").transform.position);

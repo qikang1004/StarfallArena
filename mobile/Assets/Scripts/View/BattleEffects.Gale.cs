@@ -179,6 +179,9 @@ namespace Starfall.Mobile.View
             }
             Glow(head-dir*.23f,width*1.22f,Fade(tint,.66f));
             WindArrow(head,dir,second ? .88f : 1.4f,tint);
+            PaintedTrail(e.Owner,back,head,width*1.31f,.86f);
+            float brushSize = second ? .79f : 1.18f;
+            Paint(e.Owner,Painting.Projectile,head,dir,brushSize,brushSize,.98f);
         }
 
         void ShotTrail(Effect effect,float f)
@@ -198,6 +201,9 @@ namespace Starfall.Mobile.View
                     mesh.Stream(from,middle+side*(s*1.08f),head,.49f*alpha,Fade(s<0 ? Jade : Honey,alpha));
             }
             WindArrow(head,path,strong ? 1.19f : .76f,tint,alpha);
+            PaintedTrail(effect.caster,from,head,strong ? .65f : .41f,alpha);
+            float brushSize = strong ? 1.07f : .73f;
+            Paint(effect.caster,Painting.Projectile,head,path,brushSize,brushSize,alpha);
         }
 
         void WindHit(Effect effect,float f)
@@ -248,6 +254,8 @@ namespace Starfall.Mobile.View
                 var tail=tip+fall*(.39f*scale);
                 mesh.Stream(tail,(tail+tip)*.5f,tip,scale*(final ? .68f : .47f),Fade(tint,alpha*.77f));
                 WindArrow(tip,-fall,.96f*scale,tint,alpha);
+                if (i==6)
+                    Paint(e.Owner,Painting.Projectile,tip,-fall,scale,scale,alpha);
             }
         }
 
@@ -265,6 +273,7 @@ namespace Starfall.Mobile.View
                 Glow(spot,.78f*left,Fade(tint,.75f*left));
                 mesh.Streak(spot,spot+Vector3.up*(left*1.62f),.19f*left,Fade(Lemon,left));
             }
+            PaintedBurst(effect.caster,center+Front*.58f,final ? 1.96f : 1.33f,f);
             if(!final) return;
             for(int i=0;i<3;i++)
             {

@@ -1,10 +1,18 @@
-# 星辉峡谷 Android 0.5.4 角色和中桥交接
+# 星辉峡谷 Android 0.5.4 · Gemini V2 手绘素材交接
 
 ## 当前总目标与验收标准
 
-以 `a9713bb` 为基线，沿用 55° 正交相机，把用户提供的 14 张透明立绘接入英雄、小兵、野怪和建筑，保持模拟、输入、脚影与血条锚点，验收覆盖双画幅实录、遮挡、动作、绘制统计及 ARM64 测试包。以下各节以「2.5D 立绘」为最新结果，其余为历史记录。
+截至 2026 年 12 月 31 日，以 `066f8cc` 为基线，已完成用户提供的 41 张手绘素材和一张加载封面的离线处理、Unity 接入、双画幅对照、连续帧、自动化回归和 Android 调试包验收。保持母图、地表、已有 GUID 与对局规则不变。各节以「Gemini V2」为最新结果，其余为历史记录。
 
 ## 已完成改动清单
+
+### Gemini V2
+
+- `mobile/Tools/bake_gemini_v2.py` 的 bake、clear_corner、align、brush 和 meta 处理只读母图。新增 `mobile/Assets/Resources/` 下 EnvSprites 24、UnitSprites 9、StructureParts 20、RunCycles 36、VFX 29（含图集）、Portraits 7、ShopIcons 5、Loading 1，共 131 张 PNG 和对应导入配置。具体目录及用途见 `mobile/README.md`。
+- `mobile/Assets/Scripts/View/` 下 ArenaArt.cs、ArenaArt.Garden.cs、ArenaArt.River.cs、ArenaArt.Structures.cs、BattleView.cs、HeroMotion.cs 处理根部深度、地表接触影、三视角远程兵与星潮兽、建筑受损和遗迹、星锚、岩墙、位移驱动的六帧跑步。PositionWall 保留实际墙轴和端块镜像，蓄力行走保留弓握点。
+- 同目录 BattleEffects.cs、BattleEffects.Fields.cs、BattleEffects.Gale.cs、SpellMesh.cs 与 `mobile/Assets/Art/Strokes.mat`、`Strokes.shader`、`mobile/Assets/Editor/BuildMobilePrototype.cs` 把 28 枚亮度转透明度的笔刷合并到原有效果网格，保持旧判定时点。
+- `mobile/Assets/Scripts/Input/MatchDriver.cs` 和 `mobile/Assets/Scripts/UI/` 下 CircularPortrait.cs、HeroSelection.cs、HudKit.cs、MatchPanels.cs、MobileHud.cs、UnitLabel.cs 接入首次加载封面、圆形头像、商店装备及首领血条。保留点选范围，红方星宝使用焰角外观。
+- `mobile/Assets/Tests/EditMode/MatchRules.cs` 及 `mobile/Assets/Tests/PlayMode/` 下 TouchMatch.cs、TouchMatch.Directions.cs、TouchMatch.Garden.cs、TouchMatch.Gemini.cs 覆盖导入、遮挡、朝向、跑步、墙段、建筑、笔刷、头像和商店。所有新增 Unity 源文件带 .meta。
 
 ### 2.5D 立绘
 
@@ -77,6 +85,13 @@
 
 ## 已运行验证与真实结果
 
+### Gemini V2
+
+- 独立重烘 131 张 PNG 和对应 .meta 与交付文件逐字节相同。42 张原画和 GardenFloor.png 的 SHA-256 与开工记录一致。303 个 GUID 唯一，已有 .meta 未改动。Release 构建 0 错误 0 警告，dotnet format analyzers 和 git diff --check 通过。
+- 仅在排除母图库的工程副本上设置 STARFALL_RECORD=1，运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File output/gemini-v2-work/check.ps1 -name complete2 -mode Full`，内部执行 mobile/build-android.ps1 -Test。工作区与副本 297 个变更的 Assets 文件逐字节一致。CoreHarness、EditMode 12/12、PlayMode 61/61 通过，未检出 Missing Sprite/Texture、编译或着色器错误。
+- 交付入口 `output/gemini-v2-integration/index.html`，含 10 组同机位双画幅对比、180 张跑步帧、196 张技能帧及慢放。中桥编辑器绘制调用长屏 69 → 100、平板 65 → 94，处理顶点 54,128 → 25,820 和 54,030 → 25,714。两组各五帧统计一致，见 verification/before.log 和 PlayMode.log。
+- `output/mobile/StarfallArena.apk` 为 0.5.4 / 10，44,453,059 字节，SHA-256 `AF0B6E618D3E7BFBD1A85C3EA3B922C60F74A2DEA3208CFD435048066A9C9DDB`。Android Debug v1/v2、zipalign、包名、ARM64 通过。构建 0 错误，1 条 SDK XML 版本警告，签名工具另提示两项 META-INF 元数据。API 36 项目模拟器覆盖安装摘要一致，冷启动封面、商店、选角、逐风 Q、暂停和重开通过。12 张设备截图在 android/，验证见 verification/device-final.log。暂停两帧完全相同，进程未检出 Unity 或 AndroidRuntime 错误。
+
 ### 2.5D 立绘
 
 `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 通过。设置 `$env:STARFALL_RECORD='1'` 后运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`，EditMode 8/8、PlayMode 51/51，构建零错误。两条 Unity 警告与基线相同，涉及 SDK XML 版本与无图形构建的环境探针。调试签名、对齐、包名和 ARM64 均通过。APK 30,900,453 → 31,064,555 字节，SHA-256 `826096038518ee83c058ee38c3c55f12cdcf8ea0938c14f14fc1c64d40a23223`。
@@ -147,6 +162,10 @@
 
 ## 未完成事项与下一步第一条指令
 
+### Gemini V2
+
+本次代码、构建和自动验收已完成。继续美术验收时，先打开 `output/gemini-v2-integration/index.html` 核对封面取景、河岸接缝、跑停切换和技能重叠。当前预览工具只返回图像占位符，已用场景断言、像素与投影核对。后续有实体设备时运行 `adb devices -l`，再测团战帧时间、GC 分配和连续重开内存。
+
 ### 2.5D 立绘
 
 本次开发与自动化验收已完成。若继续做设备验收，先运行 `adb devices -l` 确认目标实体设备，再测团战帧时间、GC 与连续重开内存。实录对比见 `output/sprite25d/battle-2340.png` 和 `battle-1024.png`。
@@ -158,6 +177,12 @@
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+### Gemini V2
+
+- 不要让 Unity 向原始 `mobile/Assets/Art/GeminiAssets_V2/` 写 .meta。隔离工程、缓存、辅助脚本和打包结果在被 Git 忽略的 output/ 中。所有对照和日志以 `output/gemini-v2-integration/verification/` 为准。原图与 GardenFloor 不参与覆盖写入。
+- 逐风回归最初报 `Walking at full draw must retain a stride`，蓄力时让程序步态跟随原握点解决。岩墙首测为 `horizontal gap at -0.80`，出生点旁的岸岩会遮挡墙体。现在三个方向均在同一开阔路面与无墙同帧作差，每个方向测 51 个截面。树、灌木、桥柱的前后遮挡另行测试。Portrait 测试使用洋红底作隔离，塔状态对照须用 multiview/tower-0、2、3 的实景截图。
+- 上次会话中断留下隔离工程锁。确认无 Unity 进程并独占检查锁后保留旧缓存再重跑。模拟器遇到系统应用无响应和 ADB 离线，仅冷启动经核实的 starfall_combat，保留数据。未操作其他实例。未进行商店签名。
 
 ### 2.5D 立绘
 

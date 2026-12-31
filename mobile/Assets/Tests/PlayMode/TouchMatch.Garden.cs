@@ -258,7 +258,8 @@ namespace Starfall.Mobile.Tests
                     var body = model.Find("Body");
                     var surface = body.GetComponent<MeshRenderer>().sharedMaterial;
                     Assert.AreSame(game.UnitSprites.shader,surface.shader);
-                    Assert.AreSame(Resources.Load<Texture2D>("UnitSprites/"+texture),surface.mainTexture);
+                    string folder = kind==UnitKind.Base || kind==UnitKind.Tower ? "StructureParts/" : "UnitSprites/";
+                    Assert.AreSame(Resources.Load<Texture2D>(folder+texture),surface.mainTexture);
                     Assert.AreEqual(texture=="minion_red" ? new Color(1.12f,1,.96f) : Color.white,surface.GetColor("_Tint"));
                     Assert.AreEqual(4,body.GetComponent<MeshFilter>().sharedMesh.vertexCount);
                     Assert.Less(Quaternion.Angle(game.FollowCamera.transform.rotation,body.rotation),.1f);
@@ -271,11 +272,11 @@ namespace Starfall.Mobile.Tests
                 {
                     var suffix = team == Team.Red ? "_red" : "_blue";
                     Check(UnitKind.Minion,team,"minion"+suffix);
-                    Check(UnitKind.Tower,team,"tower"+suffix);
-                    Check(UnitKind.Base,team,"core"+suffix);
+                    Check(UnitKind.Tower,team,"tower"+suffix+"_parts_0");
+                    Check(UnitKind.Base,team,"core"+suffix+"_parts_0");
                 }
                 Check(UnitKind.Monster,Team.Neutral,"creep_mushroom");
-                Check(UnitKind.Boss,Team.Neutral,"creep_mushroom");
+                Check(UnitKind.Boss,Team.Neutral,"boss_startide");
             }
             finally { Object.Destroy(stage.gameObject); }
             yield return null;
@@ -391,12 +392,11 @@ namespace Starfall.Mobile.Tests
                 Assert.Less(Hidden(0,9,"altar"),20);
                 Assert.Greater(Hidden(2.79f,-1.63f,"post-behind"),400);
                 Assert.Less(Hidden(2.79f,-3.7f,"post-front"),20);
-                // At z=5.95 the unit is in front of the trunk, but behind a solid
-                // shrub at (5.42,5.68). Verify the shrub, then isolate the tree cards.
+                // At z=5.95 the unit is in front of the trunk, behind the painted shrub.
                 Assert.Greater(Hidden(5.69f,5.95f,"shrub-behind"),500);
                 Assert.Less(Hidden(5.69f,4.53f,"shrub-front"),100);
                 foreach (Transform part in scenery)
-                    if (part.name != "Garden foliage") part.gameObject.SetActive(false);
+                    if (!part.name.StartsWith("Environment_Trees_A_")) part.gameObject.SetActive(false);
                 Assert.Greater(Hidden(5.69f,6.7f,"pine-behind"),1000);
                 Assert.Less(Hidden(5.69f,5.95f,"pine-front"),100);
             }
@@ -423,13 +423,21 @@ namespace Starfall.Mobile.Tests
             Assert.IsNotNull(props);
             Assert.IsNotNull(world.Find("Garden foliage"));
             Assert.IsNotNull(world.Find("River props"));
+            Assert.AreEqual(24,regions.Count(r=>r.name.StartsWith("Environment_")));
             foreach (var region in regions)
             {
                 var original = world.Find(region.name);
                 Assert.IsNotNull(original);
                 Assert.AreSame(original.GetComponent<MeshFilter>().sharedMesh, region.sharedMesh);
                 var expected = region.name == "Garden foliage" ? foliage :
-                    region.name == "River props" ? props : game.Garden;
+                    region.name == "River props" ? props :
+                    region.name == "Garden contact shadows" ? Resources.Load<Material>("UnitFootRings") : game.Garden;
+                if (region.name.StartsWith("Environment_"))
+                {
+                    expected = original.GetComponent<MeshRenderer>().sharedMaterial;
+                    Assert.AreSame(foliage.shader,expected.shader);
+                    Assert.AreSame(Resources.Load<Texture2D>("EnvSprites/"+region.name),expected.mainTexture);
+                }
                 Assert.AreSame(expected, region.GetComponent<MeshRenderer>().sharedMaterial);
                 Assert.AreSame(expected, original.GetComponent<MeshRenderer>().sharedMaterial);
                 Assert.IsTrue(expected.shader.isSupported);
@@ -448,8 +456,14 @@ namespace Starfall.Mobile.Tests
                 var ring = world.Find(team+" foot glow");
                 Assert.AreSame(feet,ring.GetComponent<MeshRenderer>().sharedMaterial);
                 Assert.AreEqual(4,ring.GetComponent<MeshFilter>().sharedMesh.vertexCount);
-                foreach (var kind in new[] { UnitKind.Tower, UnitKind.Base, UnitKind.Wall, UnitKind.Clone })
-                    Assert.AreSame(game.Garden,art.CreateModel(kind,team,copy.transform).GetComponent<MeshRenderer>().sharedMaterial);
+                Assert.AreSame(game.Garden,art.CreateModel(UnitKind.Clone,team,copy.transform).GetComponent<MeshRenderer>().sharedMaterial);
+                var anchor = art.CreateModel(UnitKind.Anchor,team,copy.transform);
+                var wall = art.CreateModel(UnitKind.Wall,team,copy.transform);
+                string Part(Transform t,string name) => t.Find(name).GetComponent<Renderer>().sharedMaterial.mainTexture.name;
+                Assert.AreEqual(team==Team.Blue ? "Summons_A_0" : "Summons_A_1",Part(anchor,"Body"));
+                Assert.AreEqual("Summons_A_2",Part(wall,"Wall middle"));
+                Assert.AreEqual("Summons_A_3",Part(wall,"Wall left end"));
+                Assert.AreEqual("Summons_A_3",Part(wall,"Wall right end"));
             }
             foreach (var kind in new[] { UnitKind.Monster, UnitKind.Boss })
             {
@@ -494,15 +508,16 @@ namespace Starfall.Mobile.Tests
                 float size = cam.orthographicSize;
                 var scaler = hud.GetComponent<UnityEngine.UI.CanvasScaler>();
                 float scale = hud.scaleFactor;
-                var plants = world.Find("Garden foliage").GetComponent<MeshRenderer>();
-                var details = world.Find("River props").GetComponent<MeshRenderer>();
+                var layers = world.Cast<Transform>().Where(t=>t.name=="Garden foliage" || t.name=="River props" ||
+                    t.name=="Garden contact shadows" || t.name.StartsWith("Environment_"))
+                    .Select(t=>t.GetComponent<MeshRenderer>()).ToArray();
                 // Identical camera and game state for pixel checks of lane and targeting occlusion.
                 void RecordLayers(RenderTexture target, string name)
                 {
                     Save(cam,target,"garden/"+name);
-                    plants.enabled = details.enabled = false;
+                    foreach (var layer in layers) layer.enabled = false;
                     try { Save(cam,target,"garden/control/"+name); }
-                    finally { plants.enabled = details.enabled = true; }
+                    finally { foreach (var layer in layers) layer.enabled = true; }
                 }
                 try
                 {

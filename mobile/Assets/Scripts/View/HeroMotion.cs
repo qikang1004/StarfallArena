@@ -7,23 +7,27 @@ namespace Starfall.Mobile.View
     internal sealed class SpritePose
     {
         const float Boundary = .42f, Hysteresis = .08f;
+        internal const int RunFrameCount = 6;
         static readonly int FlashId = Shader.PropertyToID("_Flash");
         static readonly int TintId = Shader.PropertyToID("_Tint");
         readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
         readonly Renderer skin;
         readonly MeshFilter filter;
-        readonly SpriteFrame[] frames;
+        readonly SpriteFrame[] frames, runFrames;
         readonly Color baseTint;
         readonly float initialFacing;
         float facing;
+        int selectedFrame;
         bool tinted, hasDirection;
         public Transform Body { get; }
         public SpriteView View { get; private set; }
+        public bool CanRun => runFrames != null;
 
-        public SpritePose(Transform body, Team team, SpriteFrame[] frames)
+        public SpritePose(Transform body, Team team, SpriteFrame[] frames, SpriteFrame[] runFrames)
         {
             Body = body;
             this.frames = frames;
+            this.runFrames = runFrames;
             skin = body.GetComponent<Renderer>();
             filter = body.GetComponent<MeshFilter>();
             baseTint = skin.sharedMaterial.GetColor(TintId);
@@ -35,18 +39,24 @@ namespace Starfall.Mobile.View
         {
             facing = initialFacing;
             hasDirection = false;
-            Select(SpriteView.Front);
+            View = SpriteView.Front;
             Set(Vector3.zero,Vector3.zero,0,1,1);
             Shade(0);
         }
 
-        void Select(SpriteView view)
+        SpriteFrame Select(int runFrame)
         {
-            if (view == View) return;
-            View = view;
-            var frame = frames[(int)view];
-            skin.sharedMaterial = frame.Surface;
-            filter.sharedMesh = frame.Mesh;
+            int view = (int)View;
+            int runIndex = runFrame >= 0 ? view*RunFrameCount+runFrame : -1;
+            int key = runIndex < 0 ? view : frames.Length+runIndex;
+            var frame = runIndex < 0 ? frames[view] : runFrames[runIndex];
+            if (key != selectedFrame)
+            {
+                selectedFrame = key;
+                skin.sharedMaterial = frame.Surface;
+                if (filter.sharedMesh != frame.Mesh) filter.sharedMesh = frame.Mesh;
+            }
+            return frame;
         }
 
         void Face(Vector3 direction)
@@ -63,7 +73,7 @@ namespace Starfall.Mobile.View
             if (hasDirection && View == SpriteView.Side) cut += Hysteresis;
             else if (hasDirection && View == diagonal) cut -= Hysteresis;
             hasDirection = true;
-            Select(Mathf.Abs(z) > cut ? diagonal : SpriteView.Side);
+            View = Mathf.Abs(z) > cut ? diagonal : SpriteView.Side;
         }
 
         public void Shade(float flash, float opacity = 1, bool empowered = false)
@@ -82,9 +92,11 @@ namespace Starfall.Mobile.View
             tinted = true;
         }
 
-        public void Set(Vector3 direction, Vector3 offset, float lean, float width, float height, float roll = 0)
+        public void Set(Vector3 direction, Vector3 offset, float lean, float width, float height,
+            float roll = 0, int runFrame = -1)
         {
             Face(direction);
+            var frame = Select(runFrame);
             var rotation = Quaternion.AngleAxis(-facing*(lean+roll),Vector3.forward);
             if (roll != 0)
             {
@@ -93,7 +105,7 @@ namespace Starfall.Mobile.View
             }
             Body.localRotation = ArenaArt.CameraPlane*rotation;
             Body.localPosition = ArenaArt.CameraPlane*offset;
-            Body.localScale = new Vector3(frames[(int)View].ArtworkSign*facing*width,height,1);
+            Body.localScale = new Vector3(frame.ArtworkSign*facing*width,height,1);
         }
 
         // Orthographic projection of a ground vector into the local plane of the painting.
@@ -109,7 +121,7 @@ namespace Starfall.Mobile.View
         readonly SpritePose pose;
         Ability? skill;
         Vector3 aim;
-        float clock, stride, running, action, duration, recoil, death, spawn, moving;
+        float clock, stride, running, action, duration, recoil, death, spawn, moving, runDistance;
         bool dead, initialized;
 
         internal HeroMotion(Transform root, SpritePose pose, Team team, HeroId id)
@@ -141,7 +153,7 @@ namespace Starfall.Mobile.View
         public void Hit() => recoil = .16f;
 
         public bool Animate(MobileHero hero, Vector3 movement, Vector3 aiming, float dt,
-            System.Collections.Generic.IReadOnlyList<SkillEffect> effects)
+            System.Collections.Generic.IReadOnlyList<SkillEffect> effects, float distance = -1)
         {
             if (initialized && dt <= 0) return death < 1;
             initialized = true;
@@ -149,7 +161,7 @@ namespace Starfall.Mobile.View
             if (dead != fallen)
             {
                 dead = fallen;
-                death = action = running = moving = recoil = stride = 0;
+                death = action = running = moving = recoil = stride = runDistance = 0;
                 aim = Vector3.zero;
                 skill = null;
                 spawn = dead ? 0 : .4f;
@@ -169,8 +181,21 @@ namespace Starfall.Mobile.View
             if (movement.sqrMagnitude > .01f) moving = .04f;
             else moving = Mathf.Max(0,moving-dt);
             running = Mathf.MoveTowards(running,moving > 0 && !hero.Rolling ? 1 : 0,dt*12);
-            stride += dt*running*(10+hero.MoveSpeed);
-            float step = Mathf.Abs(Mathf.Sin(stride))*running;
+            bool paintedRun = pose.CanRun && running > .23f && !hero.Rolling && !hero.Charging;
+            int runFrame = -1;
+            if (paintedRun)
+            {
+                const float frameDistance = .34f;
+                float travel = distance >= 0 ? distance : movement.magnitude*hero.MoveSpeed*dt;
+                runDistance = (runDistance+travel)%(frameDistance*SpritePose.RunFrameCount);
+                runFrame = (int)(runDistance/frameDistance);
+                // The painted stance already supplies the change in height during each step.
+            }
+            else if (running <= .23f) runDistance = 0;
+            // Charging uses the idle bow grip. Keep the procedural stride under that pose.
+            float strideWeight = paintedRun ? 0 : running;
+            stride += dt*strideWeight*(10+hero.MoveSpeed);
+            float step = Mathf.Abs(Mathf.Sin(stride))*strideWeight;
             float breath = (.015f+.015f*Mathf.Sin(clock*3.8f))*(1-running);
             float progress = action > 0 ? 1-action/duration : 1;
             float strike = Mathf.SmoothStep(1,0,Mathf.InverseLerp(.18f,1,progress)) *
@@ -205,7 +230,7 @@ namespace Starfall.Mobile.View
             float scale = (1-.74f*jump*jump+.2f*bounce)*(1+.065f*strike);
             float stretch = breath + step*.035f - hurt*.12f - crouch - draw*.05f
                 + .055f*strike*Mathf.Sin(progress*2*Mathf.PI);
-            float lean = (4+step*2)*running + 5*strike - 5*hurt - 4*draw;
+            float lean = (4+step*2)*strideWeight + 5*strike - 5*hurt - 4*draw;
             var offset = SpritePose.Project(aim)*(.215f*strike);
             offset.y += .085f*step + lift + .29f*bounce;
             float roll = 0;
@@ -214,7 +239,7 @@ namespace Starfall.Mobile.View
                 roll = 360*Mathf.SmoothStep(0,1,hero.RollProgress);
                 offset.y += .24f*Mathf.Sin(hero.RollProgress*Mathf.PI);
             }
-            pose.Set(facing,offset,lean,scale*(1-stretch*.42f),scale*(1+stretch),roll);
+            pose.Set(facing,offset,lean,scale*(1-stretch*.42f),scale*(1+stretch),roll,runFrame);
             pose.Shade(.83f*hurt,empowered:gale != null && (hero.DoubleShotTime > 0 || hero.Energy >= hero.MaxEnergy));
             gale?.Pose(facing,draw);
             action = Mathf.Max(0,action-dt);

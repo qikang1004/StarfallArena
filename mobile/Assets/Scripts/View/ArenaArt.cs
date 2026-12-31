@@ -31,6 +31,7 @@ namespace Starfall.Mobile.View
         readonly Dictionary<string,Material> paintings = new Dictionary<string,Material>();
         static readonly Dictionary<(UnitKind,Team),Mesh> Models = new Dictionary<(UnitKind,Team),Mesh>();
         readonly Dictionary<(string,float),SpriteFrame[]> cards = new Dictionary<(string,float),SpriteFrame[]>();
+        readonly HashSet<Mesh> paintingMeshes = new HashSet<Mesh>();
         internal static readonly Quaternion CameraPlane = Quaternion.Euler(55,0,0);
         internal const float GaleScale = 1.14f;
         internal enum FootTile { Blue, Red, Gold, Shadow }
@@ -46,8 +47,8 @@ namespace Starfall.Mobile.View
 
         public void Dispose()
         {
-            foreach (var views in cards.Values)
-                foreach (var frame in views) Object.Destroy(frame.Mesh);
+            foreach (var mesh in paintingMeshes) Object.Destroy(mesh);
+            paintingMeshes.Clear();
             cards.Clear();
             foreach (var surface in paintings.Values) Object.Destroy(surface);
             paintings.Clear();
@@ -78,18 +79,17 @@ namespace Starfall.Mobile.View
         internal static bool FacesLeft(UnitKind kind, Team team, HeroId id = HeroId.Starbud) =>
             kind != UnitKind.Hero || id == HeroId.Dusk || id == HeroId.Moss || id == HeroId.Starbud && team == Team.Red;
 
-        SpritePose Painting(Transform root, UnitKind kind, Team team, HeroId id = HeroId.Starbud)
+        SpritePose Painting(Transform root, UnitKind kind, Team team, HeroId id = HeroId.Starbud, bool ranged = false)
         {
             bool red = team == Team.Red;
             // Height is measured in the camera plane. Remove only the clear bottom gutter.
             // Horizontal pivots follow the shoes, excluding weapons and trailing scarves.
             (string name, float size, int front, int side, int back) = kind switch
             {
+                UnitKind.Minion when ranged => (red ? "minion_red_ranged" : "minion_blue_ranged",1.30f,256,256,256),
                 UnitKind.Minion => red ? ("minion_red",1.10f,284,240,244) : ("minion_blue",1.10f,303,188,200),
                 UnitKind.Monster => ("creep_mushroom",1.31f,240,266,263),
-                UnitKind.Boss => ("creep_mushroom",1.91f,240,266,263),
-                UnitKind.Tower => (red ? "tower_red" : "tower_blue",2.75f,256,0,0),
-                UnitKind.Base => (red ? "core_red" : "core_blue",3.34f,256,0,0),
+                UnitKind.Boss => ("boss_startide",2.38f,256,256,256),
                 _ => id switch
                 {
                     HeroId.Starbud => red ? ("hero_flamehorn",2.70f,292,207,215) : ("hero_starbud",2.76f,211,223,221),
@@ -101,43 +101,64 @@ namespace Starfall.Mobile.View
                     _ => throw new System.ArgumentOutOfRangeException(nameof(id))
                 }
             };
-            bool structure = kind == UnitKind.Base || kind == UnitKind.Tower;
-            // Boss and camp share the textures, but their cards have different world sizes.
             if (!cards.TryGetValue((name,size),out var views))
             {
                 bool brighten = name == "minion_red";
-                views = structure
-                    ? new[] { Frame(name,size,front,494,false,false) }
-                    : new[] {
-                        Frame(name,size,front,490,FacesLeft(kind,team,id),brighten),
-                        Frame(name+"_side",size,side,490,false,brighten),
-                        Frame(name+"_back",size,back,490,false,brighten)
-                    };
+                int bottom = ranged || kind == UnitKind.Boss ? 481 : 490;
+                bool left = !ranged && kind != UnitKind.Boss && FacesLeft(kind,team,id);
+                views = new[] {
+                    Frame("UnitSprites",name,size,front,bottom,left,brighten),
+                        Frame("UnitSprites",name+"_side",size,side,bottom,brighten:brighten),
+                        Frame("UnitSprites",name+"_back",size,back,bottom,brighten:brighten)
+                };
                 cards.Add((name,size),views);
             }
             var first = views[(int)SpriteView.Front];
             var body = Place(first.Mesh,root,first.Surface);
             body.localRotation = CameraPlane;
-            if (structure)
-                // The front lip of the painted pedestal sits in front of the shadow centre.
-                body.localPosition = Vector3.back*(kind == UnitKind.Base ? .89f : .60f);
-            return new SpritePose(body,team,views);
+            bool hasRunCycle = kind == UnitKind.Hero && (id == HeroId.Gale || id == HeroId.Starbud && !red);
+            return new SpritePose(body,team,views,hasRunCycle ? RunningFrames(name,size) : null);
         }
 
-        SpriteFrame Frame(string name, float size, int footX, int bottom, bool facesLeft, bool brighten)
+        SpriteFrame Frame(string group, string name, float size, int footX, int bottom,
+            bool facesLeft = false, bool brighten = false, Mesh mesh = null)
         {
-            if (!paintings.TryGetValue(name,out var surface))
+            string path = group+"/"+name;
+            if (!paintings.TryGetValue(path,out var surface))
             {
-                var texture = Resources.Load<Texture2D>("UnitSprites/"+name);
-                if (!texture) throw new System.InvalidOperationException("Missing unit painting: "+name);
+                var texture = Resources.Load<Texture2D>(path);
+                if (!texture) throw new System.InvalidOperationException("Missing painting: "+path);
                 // The template and texture are shared assets. Only one material per painting per match.
-                paintings[name] = surface = new Material(spriteTemplate) { name = name, mainTexture = texture };
+                paintings[path] = surface = new Material(spriteTemplate) { name = name, mainTexture = texture };
                 if (brighten) surface.SetColor("_Tint",new Color(1.12f,1,.96f,1));
             }
+            return new SpriteFrame(mesh ? mesh : CardMesh(size,footX,bottom),surface,facesLeft);
+        }
+
+        Mesh CardMesh(float size, int footX, int bottom)
+        {
             var b = new Batch();
             b.Card(new RectInt(0,0,512,bottom),Vector3.right*((256-footX)*size/512),
                 Vector3.right*(size*.5f),Vector3.up*(bottom*size/512),false,White,512);
-            return new SpriteFrame(b.Finish("Body"),surface,facesLeft);
+            var mesh = b.Finish("Body");
+            paintingMeshes.Add(mesh);
+            return mesh;
+        }
+
+        SpriteFrame[] RunningFrames(string name, float size)
+        {
+            var key = (name+"_run",size);
+            if (cards.TryGetValue(key,out var frames)) return frames;
+            var mesh = CardMesh(size,256,481);
+            frames = new SpriteFrame[3*SpritePose.RunFrameCount];
+            for (int view = 0; view < 3; view++)
+            {
+                string direction = view == (int)SpriteView.Side ? "_side" : view == (int)SpriteView.Back ? "_back" : "";
+                for (int i = 0; i < SpritePose.RunFrameCount; i++)
+                    frames[view*SpritePose.RunFrameCount+i] = Frame("RunCycles",name+direction+"_run_"+i,size,256,481,mesh:mesh);
+            }
+            cards.Add(key,frames);
+            return frames;
         }
 
         public HeroMotion CreateHero(Team team, Transform parent, HeroId id = HeroId.Starbud)
@@ -146,32 +167,31 @@ namespace Starfall.Mobile.View
             return new HeroMotion(root,Painting(root,UnitKind.Hero,team,id),team,id);
         }
 
-        public Transform CreateModel(UnitKind kind, Team team, Transform parent) => CreateModel(kind,team,parent,out _);
+        public Transform CreateModel(UnitKind kind, Team team, Transform parent) =>
+            CreateModel(kind,team,parent,out _,out _);
 
-        internal Transform CreateModel(UnitKind kind, Team team, Transform parent, out SpritePose sprite)
+        internal Transform CreateModel(UnitKind kind, Team team, Transform parent, out SpritePose sprite,
+            out PaintedStructure building, bool ranged = false)
         {
             sprite = null;
+            building = null;
             if (kind == UnitKind.Hero) return CreateHero(team,parent).Root;
-            bool summon = kind == UnitKind.Anchor || kind == UnitKind.Wall || kind == UnitKind.Clone;
+            if (kind == UnitKind.Anchor || kind == UnitKind.Wall) return PaintSummon(kind,team,parent);
             bool structure = kind == UnitKind.Tower || kind == UnitKind.Base;
             Transform model;
-            if (structure || summon)
+            if (structure || kind == UnitKind.Clone)
             {
                 if (!Models.TryGetValue((kind,team),out var mesh) || !mesh)
                 {
                     var b = new Batch();
                     bool red = team == Team.Red;
-                    switch (kind)
-                    {
-                        case UnitKind.Anchor: Anchor(b,red); break;
-                        case UnitKind.Wall: Rampart(b,red); break;
-                        case UnitKind.Clone: ShadowDouble(b,red); break;
-                        default: b.Shadow((kind == UnitKind.Base ? 1.54f : 1.1f)*1.45f); break;
-                    }
+                    if (kind == UnitKind.Clone) ShadowDouble(b,red);
+                    else b.Shadow((kind == UnitKind.Base ? 1.54f : 1.1f)*1.45f);
                     Models[(kind,team)] = mesh = b.Finish(team+" "+kind);
                 }
                 model = Place(mesh,parent);
-                if (summon) return model;
+                if (structure) building = PaintStructure(model,kind,team);
+                return model;
             }
             else
             {
@@ -181,7 +201,7 @@ namespace Starfall.Mobile.View
                 var shadow = FootDecal(FootTile.Shadow,model,kind+" shadow");
                 shadow.localScale = V(scale,1,scale);
             }
-            sprite = Painting(model,kind,team);
+            sprite = Painting(model,kind,team,ranged:ranged);
             return model;
         }
 
@@ -420,7 +440,7 @@ namespace Starfall.Mobile.View
             {
                 River();
                 for (int z = -14; z <= 14; z += 14)
-                    Bridge(At(V(0,0,z)), V(0,0,z));
+                    Bridge(At(V(0,0,z)), V(0,0,z), paintedRails:z==0);
                 for (int x = -9; x <= 9; x += 18)
                 {
                     Camp(V(x,0,7));
@@ -550,14 +570,7 @@ namespace Starfall.Mobile.View
                 for (int x = -1; x <= 1; x += 2)
                 for (int z = -1; z <= 1; z += 2)
                 {
-                    var bank = V(3.44f*x,-.056f,6.15f*z);
-                    Riverbank(At(bank),bank,x);
-                    var rock = V(12.7f*x,-.05f,4.8f*z);
-                    MossRock(At(rock),rock,x);
-                    var grove = V(5.05f*x,-.05f,10.24f*z);
-                    MossRock(At(grove),grove,-x);
-                    foreach (var p in new[] { V(5.42f*x,-.05f,5.68f*z), V(11.5f*x,-.05f,4.25f*z),
-                        V(4.03f*x,-.05f,9.48f*z), V(18.94f*x,-.05f,2.95f*z), V(9.86f*x,-.05f,11.35f*z) })
+                    foreach (var p in new[] { V(11.5f*x,-.05f,4.25f*z), V(9.86f*x,-.05f,11.35f*z) })
                         GardenBush(At(p),p,x);
                 }
             }

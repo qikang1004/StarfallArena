@@ -69,18 +69,33 @@ namespace Starfall.Mobile.View
             return points.Count-1;
         }
 
-        // UV.z is zero for existing solid primitives and one for the four Gale atlas cells.
+        // UV.z selects the source in Strokes: -1 for painted effects, 0 for solid primitives,
+        // and 1 for the Gale wind masks.
         public enum Brush { Feather, Stream, Glow, Flare }
 
         public void Stamp(Brush brush, Vector3 center, Vector3 along, Vector3 across, Color tint)
         {
-            if (tint.a <= 0 || along.sqrMagnitude < .000001f || across.sqrMagnitude < .000001f) return;
             const float pad = 2f / 512;
             float u = ((int)brush & 1) * .5f, v = ((int)brush >> 1) * .5f;
-            int a = Point(center-along-across,tint,new Vector3(u+pad,v+pad,1));
-            Point(center-along+across,tint,new Vector3(u+pad,v+.5f-pad,1));
-            Point(center+along-across,tint,new Vector3(u+.5f-pad,v+pad,1));
-            Point(center+along+across,tint,new Vector3(u+.5f-pad,v+.5f-pad,1));
+            StampQuad(center,along,across,tint,u+pad,v+pad,u+.5f-pad,v+.5f-pad,1);
+        }
+
+        public void PaintedStamp(int cell, Vector3 center, Vector3 along, Vector3 across, Color tint)
+        {
+            const float stepX = 1f / 8, stepY = 1f / 4;
+            const float insetX = 2f / 2048, insetY = 2f / 1024;
+            float u = cell % 8 * stepX, v = (3 - cell / 8) * stepY;
+            StampQuad(center,along,across,tint,u+insetX,v+insetY,u+stepX-insetX,v+stepY-insetY,-1);
+        }
+
+        void StampQuad(Vector3 center, Vector3 along, Vector3 across, Color tint,
+            float u0, float v0, float u1, float v1, float source)
+        {
+            if (tint.a <= 0 || along.sqrMagnitude < .000001f || across.sqrMagnitude < .000001f) return;
+            int a = Point(center-along-across,tint,new Vector3(u0,v0,source));
+            Point(center-along+across,tint,new Vector3(u0,v1,source));
+            Point(center+along-across,tint,new Vector3(u1,v0,source));
+            Point(center+along+across,tint,new Vector3(u1,v1,source));
             Triangle(a,a+1,a+2);
             Triangle(a+2,a+1,a+3);
         }

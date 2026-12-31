@@ -1,6 +1,10 @@
 Shader "Starfall/Strokes"
 {
-    Properties { _WindAtlas ("Gale wind masks", 2D) = "white" {} }
+    Properties
+    {
+        _WindAtlas ("Gale wind masks", 2D) = "white" {}
+        _BrushAtlas ("Hero paintings", 2D) = "black" {}
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" }
@@ -14,6 +18,8 @@ Shader "Starfall/Strokes"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_WindAtlas);
             SAMPLER(sampler_WindAtlas);
+            TEXTURE2D(_BrushAtlas);
+            SAMPLER(sampler_BrushAtlas);
             struct Varyings { float4 position : SV_POSITION; half4 color : COLOR; float3 uv : TEXCOORD0; };
             Varyings Vert(float4 p : POSITION, half4 tint : COLOR, float3 uv : TEXCOORD0)
             {
@@ -26,6 +32,12 @@ Shader "Starfall/Strokes"
             half4 Frag(Varyings i) : SV_Target
             {
                 half4 ink = i.color;
+                UNITY_BRANCH if (i.uv.z < -.5)
+                {
+                    half4 paint = SAMPLE_TEXTURE2D(_BrushAtlas, sampler_BrushAtlas, i.uv.xy);
+                    half alpha = paint.a * ink.a;
+                    return half4(paint.rgb * ink.rgb * alpha, alpha);
+                }
                 // Plain geometry and LineRenderer guides retain straight alpha compositing.
                 UNITY_BRANCH if (i.uv.z > .5)
                 {

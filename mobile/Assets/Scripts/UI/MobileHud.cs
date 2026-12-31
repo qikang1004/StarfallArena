@@ -43,6 +43,18 @@ namespace Starfall.Mobile.UI
         readonly GameObject[] plus = new GameObject[4];
         readonly int[] tenths = { -1,-1,-1,-1 };
 
+        public RawImage ShowCover()
+        {
+            var art = Resources.Load<Texture2D>("Loading/StarlitValley");
+            if (!art) throw new System.InvalidOperationException("Missing Starlit Valley cover");
+            var cover = Full(transform,"Loading cover").gameObject.AddComponent<RawImage>();
+            cover.texture = art;
+            var fit = cover.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectRatio = (float)art.width/art.height;
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            return cover;
+        }
+
         public void Initialize(MatchDriver game)
         {
             driver = game;
@@ -157,7 +169,7 @@ namespace Starfall.Mobile.UI
         void Stats()
         {
             var stats = Plate(safe,"Hero stats",Bottom,-99,65,328,106,Gold,Navy);
-            var face = Medallion(stats,"Portrait",Center,-110,0,91,Gold,Portrait(match.Player.Id));
+            var face = Medallion(stats,"Portrait",Center,-110,0,91,Gold,Portrait(match.Player.Id),portrait:true);
             face.raycastTarget = false;
             Disk(face.transform,31,-28,36,Gold);
             Disk(face.transform,31,-28,31,Ink);
@@ -434,7 +446,7 @@ namespace Starfall.Mobile.UI
             for(int i=0;i<p.Items.Count;i++)
             {
                 items[i].enabled = true;
-                items[i].sprite = SpriteFor((Icon)((int)Icon.Sword+(int)p.Items[i]));
+                items[i].sprite = EquipmentIcon(p.Items[i]);
                 items[i].color = White;
             }
         }

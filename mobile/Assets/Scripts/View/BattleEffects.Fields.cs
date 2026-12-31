@@ -91,6 +91,8 @@ namespace Starfall.Mobile.View
             Glow(star,1.27f*scale,Fade(light,alpha));
             mesh.Star(star,.78f*scale,1.57f+left*4,Fade(Gold,alpha),Fade(dark,alpha));
             mesh.Star(star,.64f*scale,1.57f+left*4,Fade(Lemon,alpha),Fade(Amber,alpha));
+            PaintedTrail(e.Owner,tail,star,.81f*scale,alpha);
+            Paint(e.Owner,Painting.Projectile,star,-offset,1.06f*scale,1.06f*scale,alpha);
         }
 
         void Corridor(SkillEffect e,Color light,Color dark,bool fire)
@@ -126,6 +128,14 @@ namespace Starfall.Mobile.View
                     for(int k=-1;k<=1;k+=2) mesh.Ribbon(tip-dir*.29f+axis*(k*.19f),tip,.072f,Lemon,StrokePlane.HorizontalEffect);
                 }
             }
+            for (int i=0;i<3;i++)
+            {
+                float phase = Mathf.Repeat(e.Age*(fire ? .58f : 1.08f) + i/3f,1);
+                var tip = Vector3.Lerp(a,b,fire ? (i+.5f)/3 : phase)+Vector3.up*.27f;
+                var heading = fire ? ScreenUp : dir;
+                float opacity = Mathf.Sin(Mathf.PI*phase)*.61f;
+                Paint(e.Owner,Painting.Trail,tip,heading,Mathf.Min(.93f,r),Mathf.Min(.62f,r*.58f),opacity);
+            }
         }
 
         void Water(SkillEffect e,Color light,Color dark)
@@ -151,6 +161,8 @@ namespace Starfall.Mobile.View
                     }
                 }
                 mesh.Band(center,.15f,.55f,dark,Lemon,StrokePlane.HorizontalEffect);
+                Paint(e.Owner,Painting.Burst,center+ScreenUp*.25f,Direction(ScreenUp,-e.Age*4.35f),
+                    Mathf.Min(r,1.24f),Mathf.Min(r,1.24f),.49f);
                 return;
             }
             for(int i=0;i<6;i++)
@@ -196,6 +208,8 @@ namespace Starfall.Mobile.View
             {
                 float progress=distance/Mathf.Max(.01f,Vec2.Distance(e.Start,e.End));
                 tip+=Vector3.up*(2.3f*Mathf.Sin(progress*Mathf.PI));
+                PaintedTrail(e.Owner,tip-dir*length,tip,.63f,.86f);
+                Paint(e.Owner,Painting.Projectile,tip,dir,.94f,.94f,1);
                 mesh.Band(At(e.End,.13f),e.Radius-.11f,e.Radius,light,Lemon,StrokePlane.Ground);
                 mesh.Band(tip,0,.5f,new Color(.99f,.83f,.55f),dark);
                 for(int i=0;i<6;i++)
@@ -206,6 +220,7 @@ namespace Starfall.Mobile.View
                 return;
             }
             Comet(head-dir*length,head,.37f,light,dark);
+            PaintedTrail(e.Owner,tip-dir*length,tip,.59f,.78f);
             mesh.Halo(tip,.91f,Fade(light,.8f));
             switch(e.Kind)
             {
@@ -241,6 +256,7 @@ namespace Starfall.Mobile.View
                     }
                     break;
             }
+            Paint(e.Owner,Painting.Projectile,tip,dir,1.03f,1.03f,.94f);
         }
 
         void HeroState(MobileHero hero)

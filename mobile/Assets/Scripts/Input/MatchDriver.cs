@@ -1,3 +1,4 @@
+using System.Collections;
 using Starfall.Mobile.Core;
 using Starfall.Mobile.UI;
 using Starfall.Mobile.View;
@@ -29,10 +30,16 @@ namespace Starfall.Mobile.Input
         // Consumed once by the replacement scene. An unrelated scene load starts with Starbud.
         static HeroId nextHero, nextOpponent;
 
-        void Start()
+        static bool loaded;
+        public bool Loading { get; private set; }
+
+        IEnumerator Start()
         {
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            Loading = !loaded;
+            var cover = Loading ? Hud.ShowCover() : null;
+            if (cover) yield return null; // Present the painting before synchronous world creation.
             Simulation = new MatchSimulation(nextHero,nextOpponent);
             nextHero = nextOpponent = HeroId.Starbud;
             Router.Driver = this;
@@ -47,11 +54,28 @@ namespace Starfall.Mobile.Input
             Simulation.Cue += effects.Cue;
             view.Render(0);
             Hud.Refresh(0);
+            if (cover)
+            {
+                cover.transform.SetAsLastSibling();
+                yield return null;
+                for (float t = 0; t < .42f; t += Time.unscaledDeltaTime)
+                {
+                    cover.color = new Color(1,1,1,1-Mathf.SmoothStep(0,1,t/.42f));
+                    yield return null;
+                }
+                var texture = cover.texture;
+                cover.texture = null;
+                cover.gameObject.SetActive(false);
+                Destroy(cover.gameObject);
+                Resources.UnloadAsset(texture);
+            }
+            loaded = true;
+            Loading = false;
         }
 
         void Update()
         {
-            if (Simulation == null) return;
+            if (Loading || Simulation == null) return;
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (Hud.ChoosingHero) Hud.BackFromHeroes();
@@ -68,7 +92,7 @@ namespace Starfall.Mobile.Input
 
         public void Advance(float dt)
         {
-            if (Simulation == null || finished || Simulation.Paused || dt <= 0) return;
+            if (Loading || Simulation == null || finished || Simulation.Paused || dt <= 0) return;
             var axis = Stick.Value;
             var player = Simulation.Player;
             if (axis.sqrMagnitude > 0 && player.IsAlive) Simulation.Start();

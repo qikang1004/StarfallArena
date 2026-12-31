@@ -27,6 +27,15 @@ namespace Starfall.Mobile.UI
             }
         }
         public static Sprite SpriteFor(Icon icon) => sprites[(int)icon];
+        public static Sprite LoadSprite(string path)
+        {
+            var texture = Resources.Load<Texture2D>(path);
+            if (!texture) throw new System.InvalidOperationException("Missing HUD texture: "+path);
+            var sprite = Sprite.Create(texture, new UnityEngine.Rect(0,0,texture.width,texture.height),
+                Center,100,0,SpriteMeshType.FullRect);
+            sprite.name = texture.name;
+            return sprite;
+        }
         public static RectTransform Rect(Transform parent, string name, Vector2 anchor, float x, float y, float w, float h)
         {
             var r = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
@@ -68,13 +77,22 @@ namespace Starfall.Mobile.UI
         }
         public static Image Disk(Transform parent, float x, float y, float size, Color color, Icon icon = Icon.Disc) =>
             ImageAt(parent,icon.ToString(),color,x,y,size,size,icon);
-        public static Image Medallion(Transform parent, string name, Vector2 anchor, float x, float y, float d, Color trim, Sprite icon)
+        public static Image ClippedPortrait(Transform parent, float x, float y, float size, Sprite sprite, string name = "Portrait art")
+        {
+            var image = Rect(parent,name,Center,x,y,size,size).gameObject.AddComponent<CircularPortrait>();
+            image.raycastTarget = false;
+            image.sprite = sprite;
+            return image;
+        }
+        public static Image Medallion(Transform parent, string name, Vector2 anchor, float x, float y, float d,
+            Color trim, Sprite icon, bool portrait = false)
         {
             var r = Rect(parent,name,anchor,x,y,d,d);
             var face = Skin(r, Ink, Icon.Disc, true);
             Disk(r,0,1,d-5,trim);
             Disk(r,0,1,d-11,Navy);
-            ImageAt(r,"Icon",White,0,1,d-16,d-16).sprite = icon;
+            if (portrait) ClippedPortrait(r,0,1,d-16,icon,"Icon");
+            else ImageAt(r,"Icon",White,0,1,d-16,d-16).sprite = icon;
             return face;
         }
         public static Button Bind(RectTransform r, UnityAction action)
