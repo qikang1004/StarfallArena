@@ -2,7 +2,7 @@
 
 Unity 2022.3.62f3c1 · Android · Landscape · Offline, one player against one AI opponent. The [browser demo](../README.md) has its own rules.
 
-中文设计文档 · [英雄、技能与商店设计手册](docs/GAME_DESIGN.md) · [整局基线、调平记录与原型模板](docs/BALANCE.md)
+中文设计文档 · [英雄、技能与商店设计手册](docs/GAME_DESIGN.md) · [整局基线、调平记录与原型模板](docs/BALANCE.md) · [下一阶段优化计划](docs/OPTIMIZATION_ROADMAP.md) · [Git 协作任务](docs/agent-collab/README.md)
 
 ## Install and play
 
