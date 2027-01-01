@@ -14,7 +14,7 @@ namespace Starfall.Mobile.UI
         RectTransform overlay, shop, pause, result;
         CanvasGroup controls;
         Text storeInfo, purchase, outcome, stats;
-        readonly Text[] costs = new Text[5];
+        readonly Text[] purchaseStates = new Text[Equipment.Length];
         readonly Image[] inventory = new Image[6];
 
         static Sprite EquipmentIcon(Item item)
@@ -52,17 +52,19 @@ namespace Starfall.Mobile.UI
 
             shop = Plate(overlay,"Equipment store",Center,0,0,884,518,Gold,Navy);
             Kit.Label(shop,"装备商店",32,-299,204,Gold);
-            storeInfo = Kit.Label(shop,"",20,180,204,Ice);
-            for (int i=0;i<5;i++)
+            storeInfo = Kit.Label(shop,"",20,180,204,Ice,320);
+            for (int i=0;i<Equipment.Length;i++)
             {
                 var item = (Item)i;
                 var r = Plate(shop,Equipment[i],Center,(i-2)*164,42,152,228,Hex(0x547d9f),Ink);
                 Disk(r,0,56,79,Gold);
                 Disk(r,0,56,73,Navy);
                 ImageAt(r,"Item art",White,0,56,68,68).sprite = EquipmentIcon(item);
-                Kit.Label(r,Equipment[i],22,0,-5,White);
-                Kit.Label(r,Bonus[i],17,0,-37,Ice);
-                costs[i] = Kit.Label(r,MatchSimulation.Price(item)+" 金币",20,0,-80,Gold);
+                Kit.Label(r,Equipment[i],22,0,-7,White,140);
+                Kit.Label(r,Bonus[i],17,0,-38,Ice,140);
+                Kit.Label(r,MatchSimulation.Price(item)+" 金币",20,0,-65,Gold,140).name = "Item price";
+                purchaseStates[i] = Kit.Label(r,"",18,0,-92,Ice,140);
+                purchaseStates[i].name = "Item state";
                 Bind(r,()=>Buy(item));
             }
             for(int i=0;i<6;i++)
@@ -70,7 +72,7 @@ namespace Starfall.Mobile.UI
                 var slot=Disk(shop,(i-2.5f)*60,-116,53,Ink);
                 inventory[i]=Disk(slot.transform,0,0,46,White);
             }
-            purchase = Kit.Label(shop,"",19,-132,-197,Gold);
+            purchase = Kit.Label(shop,"",19,-132,-197,Gold,400);
             Action(shop,"返回战场",272,-193,driver.Resume);
 
             result = Plate(overlay,"Match result",Center,0,0,664,390,Gold,Navy);
@@ -90,16 +92,31 @@ namespace Starfall.Mobile.UI
 
         void Buy(Item item)
         {
-            bool ok = match.Buy(item);
-            purchase.text = ok ? "已装备：" + Equipment[(int)item] : match.Player.Items.Count >= 6 ? "装备栏已满" :
-                match.Player.Gold < MatchSimulation.Price(item) ? "金币不足" : "疾风之靴限购一双";
+            bool ok = match.Buy(item, out var status, out int missingGold);
+            purchase.text = ok ? "已装备：" + Equipment[(int)item] : PurchaseText(status,missingGold);
             Store();
         }
+
+        static string PurchaseText(PurchaseStatus status, int missingGold) => status switch
+        {
+            PurchaseStatus.Available => "可购买",
+            PurchaseStatus.InsufficientGold => $"再得 {missingGold} 金币",
+            PurchaseStatus.AlreadyOwned => "已购一双",
+            PurchaseStatus.InventoryFull => "装备栏已满",
+            PurchaseStatus.MatchFinished => "对局已结束",
+            _ => "装备不可购买"
+        };
+
         void Store()
         {
             var p = match.Player;
             storeInfo.text = $"金币 {p.Gold}     装备 {p.Items.Count}/6     已暂停";
-            for (int i=0;i<costs.Length;i++) costs[i].color = p.Gold >= MatchSimulation.Price((Item)i) ? Gold : Coral;
+            for (int i=0;i<purchaseStates.Length;i++)
+            {
+                var status = match.GetPurchaseStatus((Item)i,out int missingGold);
+                purchaseStates[i].text = PurchaseText(status,missingGold);
+                purchaseStates[i].color = status == PurchaseStatus.Available ? Ice : Coral;
+            }
             for(int i=0;i<inventory.Length;i++)
             {
                 inventory[i].enabled = i < p.Items.Count;

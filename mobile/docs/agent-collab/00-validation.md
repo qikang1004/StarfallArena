@@ -7,7 +7,7 @@
 ## 怎样复现
 
 1. 记录提交 SHA、Unity 版本、构建类型、设备型号、系统、分辨率、刷新率和画质。固定英雄、对手、路线与施法顺序。旧版记录只作历史参考。
-2. 规则改动先在仓库根目录执行 `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release`。检查 [MinionBalance](../../CoreHarness/Program.cs#L268)、[FullMatch](../../CoreHarness/Program.cs#L229) 与 [Stress](../../CoreHarness/Program.cs#L556) 的实际结果。六英雄共 12 场双向回归，另有 36 场 AI 放置回归，逐组确认。
+2. 规则改动先在仓库根目录执行 `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release`。检查 [MinionBalance](../../CoreHarness/Program.cs#L289)、[FullMatch](../../CoreHarness/Program.cs#L250) 与 [Stress](../../CoreHarness/Program.cs#L577) 的实际结果。六英雄共 12 场双向回归，另有 36 场 AI 放置回归，逐组确认。
 3. 移动版交付按下面的命令串行跑测试与构建。原画目录 [GeminiAssets_V2](../../Assets/Art/GeminiAssets_V2/) 仅作离线处理，[上次交付](../../README.md#L47) 在排除母图库的副本中测试。下方从已提交版本生成独立副本，可避免 Unity 首次导入改动母图目录。需要本地未提交的改动时先在自己的任务分支提交，记录准确 SHA。
 
 ```powershell
@@ -54,4 +54,6 @@ try {
 
 | 提交 / 环境 | 设备与画幅 | 场景 / 轮次 | P50 / P95 毫秒 | 慢帧占比 | GC 字节/帧、回收次数 | 重开内存 MiB | 包体字节 | 证据与未测项 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 待填 | — | — | — | — | — | — | — | — |
+| 28d113f + P0 / Unity D3D11 | 2340×1080、1024×768 | 中桥 1.40 秒，预热 3 帧后取 5 帧 | 未测 | 未测 | 未测 | 未测 | — | 绘制调用 100、94，和基线相同 |
+| 28d113f + P0 / 调试签名 | API 36 模拟器，2340×1080 | 冷启动、购买、换人、施法、暂停与重开 | 未测 | 未测 | 未测 | 未测 | 44,453,676 | [实测与签名](../../README.md#p0-android)，APK 摘要一致 |
+| 实体手机与平板 | 待接入 | 各 3 × 60 秒 | 未测 | 未测 | 未测 | 未测 | — | 未连接实体设备 |

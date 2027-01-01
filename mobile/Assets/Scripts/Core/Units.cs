@@ -7,6 +7,7 @@ namespace Starfall.Mobile.Core
     public enum UnitKind { Hero, Minion, Tower, Base, Monster, Boss, Anchor, Wall, Clone }
     public enum Ability { Q, W, E, R }
     public enum Item { Sword, Book, Gem, Boots, Charm }
+    public enum PurchaseStatus { Available, InsufficientGold, AlreadyOwned, InventoryFull, InvalidItem, MatchFinished }
 
     public readonly struct Vec2
     {
@@ -223,12 +224,27 @@ namespace Starfall.Mobile.Core
             if (Level == 12) Xp = 0;
         }
 
-        internal bool Buy(Item item)
+        internal PurchaseStatus GetPurchaseStatus(Item item, out int missingGold)
         {
+            missingGold = 0;
+            if (match != null && match.Winner.HasValue) return PurchaseStatus.MatchFinished;
             int cost = MatchSimulation.Price(item);
-            if (cost <= 0 || Gold < cost || items.Count >= 6 || (item == Item.Boots && items.Contains(item)))
-                return false;
-            Gold -= cost;
+            if (cost <= 0) return PurchaseStatus.InvalidItem;
+            if (items.Count >= 6) return PurchaseStatus.InventoryFull;
+            if (Gold < cost)
+            {
+                missingGold = cost - Gold;
+                return PurchaseStatus.InsufficientGold;
+            }
+            if (item == Item.Boots && items.Contains(item)) return PurchaseStatus.AlreadyOwned;
+            return PurchaseStatus.Available;
+        }
+
+        internal bool Buy(Item item, out PurchaseStatus status, out int missingGold)
+        {
+            status = GetPurchaseStatus(item, out missingGold);
+            if (status != PurchaseStatus.Available) return false;
+            Gold -= MatchSimulation.Price(item);
             items.Add(item);
             switch (item)
             {

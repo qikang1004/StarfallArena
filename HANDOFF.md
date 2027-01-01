@@ -1,10 +1,18 @@
-# 星辉峡谷 Android 0.5.4 · Gemini V2 手绘素材交接
+# 星辉峡谷 Android 0.5.4 · P0 验收与三路 AI 试验
 
 ## 当前总目标与验收标准
 
-截至 2026 年 12 月 31 日，以 `066f8cc` 为基线，已完成用户提供的 41 张手绘素材和一张加载封面的离线处理、Unity 接入、双画幅对照、连续帧、自动化回归和 Android 调试包验收。保持母图、地表、已有 GUID 与对局规则不变。各节以「Gemini V2」为最新结果，其余为历史记录。
+2027 年 1 月 1 日，以 `28d113f` 为基线，按 [优化计划](mobile/docs/OPTIMIZATION_ROADMAP.md) 完成横屏单机 Android 的 P0 调试包和 B1 数据复验。验收包括四种帧率下移动普攻一致、商店预览与扣款一致、双方落点对齐和完整对局。各节以 P0 为最新结果，Gemini V2 及更早版本保留作历史对照。
 
 ## 已完成改动清单
+
+### P0 与 B1
+
+- `mobile/Assets/Scripts/Core/MatchSimulation.cs` 的 Step 在每个 30 Hz 步处理长按和一次短按。`mobile/Assets/Scripts/Input/AttackButton.cs` 与 `MatchDriver.cs` 保存和消费触摸意图。原有追击、冷却及中断规则保留。
+- `mobile/Assets/Scripts/Core/Units.cs`、`MatchSimulation.cs` 和 `mobile/Assets/Scripts/UI/MatchPanels.cs` 通过 PurchaseStatus 和 GetPurchaseStatus 共用购买判断，卡片预告可购、差额、限购和满栏。
+- `mobile/Assets/Scripts/View/BattleEffects.Fields.cs` 的 LiveFields 和 LandingRing 复用地面网格突出下一击，`BattleEffects.Gale.cs` 去掉重复画边。未改伤害、英雄数值、装备价格或原画。
+- `mobile/Assets/Tests/PlayMode/TouchMatch.HeldAttack.cs`、`TouchMatch.ShopState.cs`、`TouchMatch.Overlap.cs` 及对应 .meta 增加 7 项测试。`mobile/CoreHarness/Program.cs` 接入 CrystalProtection、`ShopTrials.cs` 及按参数运行的 `OpeningTrials.cs`。
+- `mobile/README.md`、`mobile/docs/GAME_DESIGN.md`、`BALANCE.md`、`OPTIMIZATION_ROADMAP.md` 与 `agent-collab/` 下 00 至 04、06 任务卡记录验收和试验。三路 AI 仅在 `output/p0-28d113f/lane-lab/` 中测试，未合入游戏。工作区未提交或推送。
 
 ### Gemini V2
 
@@ -85,6 +93,12 @@
 
 ## 已运行验证与真实结果
 
+### P0 与 B1
+
+- `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 和追加 `-- --openings` 均通过。双方各三路首塔解锁、12 场双向整局、36 场 AI 放置、240 次死亡复活、三类兵线伤害和 24 种开局通过。Release 构建零警告，分析器通过。B1 的标准与变体取样见 [平衡记录](mobile/docs/BALANCE.md#b1-results)。
+- 在排除母图库的独立副本设置 STARFALL_RECORD=1，执行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File mobile/build-android.ps1 -Test`。已核对 120 份 Unity 脚本、测试、编辑器文件及元数据与工作区一致。EditMode 12/12、PlayMode 68/68，构建 0 错误。后补的 CrystalProtection 仅在仓库纯 C# 工程执行。旧版星宝移动第三击有第 59／60 步偏差，短按曾报 `Expected: 1 / But was: 0`，当前回放均通过。
+- [安装与检查记录](mobile/README.md#p0-android)列出签名、摘要、警告与未测项。测试包为 `output/mobile/StarfallArena.apk`，本机对照页为 `output/p0-28d113f/index.html`。386 对战场图、8 张商店图、16 张模拟器截图，长屏和平板切换、慢放、逐帧通过，浏览器控制台无错误。模拟器安装摘要匹配，买书、拒绝买剑、换人、逐风 Q、暂停、重开通过。原图预览只返回占位符，本次依据像素、事件及界面结构自查。
+
 ### Gemini V2
 
 - 独立重烘 131 张 PNG 和对应 .meta 与交付文件逐字节相同。42 张原画和 GardenFloor.png 的 SHA-256 与开工记录一致。303 个 GUID 唯一，已有 .meta 未改动。Release 构建 0 错误 0 警告，dotnet format analyzers 和 git diff --check 通过。
@@ -162,6 +176,12 @@
 
 ## 未完成事项与下一步第一条指令
 
+### P0 之后
+
+1. 上次已请用户按 [A1 提示词](mobile/docs/agent-collab/05-asset-prompts.md#L19) 制作 `hero_ember_side_run.png`。收到后先核对 2496 × 1664、三列两行、透明度、脚底和循环。仅审核侧面，等质量确认后补正背面。
+2. 有实体机时先执行 `adb devices -l` 核对设备，再按 [QA](mobile/docs/agent-collab/00-validation.md) 采集帧时间、GC 和第 1／5／10 次重开内存。双人读图测试尚未进行。
+3. 若继续 AI，先读 [L1 结论](mobile/docs/agent-collab/06-lanes.md#l1-trial)。受控场景能跟兵推进，但自然放置 36 场仍都先破中塔。下一项测真实开局玩家分推，不要把原型当成已交付的 Android 功能。
+
 ### Gemini V2
 
 本次代码、构建和自动验收已完成。继续美术验收时，先打开 `output/gemini-v2-integration/index.html` 核对封面取景、河岸接缝、跑停切换和技能重叠。当前预览工具只返回图像占位符，已用场景断言、像素与投影核对。后续有实体设备时运行 `adb devices -l`，再测团战帧时间、GC 分配和连续重开内存。
@@ -177,6 +197,11 @@
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+### P0 与 B1
+
+- `output/p0-28d113f/` 内的 `build.log`、`verified-frames.txt`、`android-final.log` 和 `lane-lab/final-*.log` 是本次证据。设备包服务异常时只冷启动已核对名称的 starfall_combat，保留数据。首轮脚本因图形日志 grep 无匹配而退出，改为读取当前进程日志并单独检查错误，复测通过。头像隔离测试特意用洋红背景，与战场分开检查。
+- 同一版本号存在多次本地构建，按 SHA-256 区分。本次包以 `22B3C59A` 开头。保留 Git 忽略的旧包副本 `output/p0-28d113f/before/StarfallArena.apk`，勿把补丁、日志或包体放入 Unity 资源目录。
 
 ### Gemini V2
 

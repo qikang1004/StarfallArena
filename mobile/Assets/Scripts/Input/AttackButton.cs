@@ -7,15 +7,21 @@ namespace Starfall.Mobile.Input
     {
         public MatchDriver Driver;
         int? owner;
+        internal bool Pressed { get; private set; }
         public bool Held => owner.HasValue;
         public void OnPointerDown(PointerEventData e)
         {
             if (Held || !Driver.Ready) return;
             owner = e.pointerId;
-            Driver.Attack();
+            Pressed |= Driver.StartAttack();
         }
-        public void OnPointerUp(PointerEventData e) { if (owner == e.pointerId) Clear(); }
-        public void Clear() => owner = null;
+        public void OnPointerUp(PointerEventData e) { if (owner == e.pointerId) owner = null; }
+        internal void ConsumePress() => Pressed = false;
+        public void Clear()
+        {
+            owner = null;
+            ConsumePress();
+        }
         public void OnCancel(BaseEventData e) => Clear();
         void OnDisable() => Clear();
     }

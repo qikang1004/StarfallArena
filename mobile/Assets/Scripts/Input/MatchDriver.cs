@@ -97,14 +97,8 @@ namespace Starfall.Mobile.Input
             var player = Simulation.Player;
             if (axis.sqrMagnitude > 0 && player.IsAlive) Simulation.Start();
             if (!player.CanHit(selected) || !player.IsAlive) selected = null;
-            if (Ready && Hud.Attack.Held)
-            {
-                var target = Target;
-                if (target != null && player.Near(target.Position, player.Range + target.Radius))
-                    Simulation.Fire(player, target);
-                else if (axis == Vector2.zero && player.Target == null && target != null) Simulation.Attack(target);
-            }
-            Simulation.Step(dt, MovementAxis);
+            if (Simulation.Step(dt, MovementAxis, Hud.Attack.Held, selected, Hud.Attack.Pressed))
+                Hud.Attack.ConsumePress();
             Router.CheckInterrupted();
             if (!player.IsAlive)
             {
@@ -188,12 +182,16 @@ namespace Starfall.Mobile.Input
             Attack();
         }
 
-        public void Attack()
+        public void Attack() => StartAttack();
+
+        internal bool StartAttack()
         {
-            if (!Ready || Simulation.Player.Rolling) return;
+            if (!Ready || Simulation.Player.Rolling) return false;
             if (Router.WaitingForPick) Router.Cancel();
             Simulation.Start();
-            if (!Simulation.Attack(Target)) Hud.Toast("附近没有目标，点选敌人可追击");
+            if (Simulation.Attack(Target)) return true;
+            Hud.Toast("附近没有目标，点选敌人可追击");
+            return false;
         }
 
         public bool CanCast(Ability slot)

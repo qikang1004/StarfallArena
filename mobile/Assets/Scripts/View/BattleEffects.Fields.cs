@@ -38,6 +38,17 @@ namespace Starfall.Mobile.View
                     case EffectKind.Arrow: FlyingArrow(e,light,dark); break;
                 }
             }
+            // Draw the next damage boundaries after every field's fill and tracking
+            // range. Both still use the ground submesh, beneath actors and bars.
+            for(int i=0;i<active.Count;i++)
+            {
+                var e=active[i];
+                if(e.Finished || !e.Owner.IsAlive) continue;
+                if(e.Kind==EffectKind.Starfall)
+                    LandingRing(At(e.Focus,.17f),e.Count==3 ? e.Radius : MobileHero.StarImpactRadius,Gold,e.Owner.Team,5);
+                else if(e.Kind==EffectKind.Volley)
+                    LandingRing(At(e.Focus,.16f),MobileHero.VolleyRadius,Jade,e.Owner.Team,6);
+            }
             var units=simulation.Units;
             for(int i=0;i<units.Count;i++)
             {
@@ -64,6 +75,24 @@ namespace Starfall.Mobile.View
             if(team==Team.Red) mesh.Band(center,r+.05f,r+.15f,Tint(team),Fade(Tint(team),.35f),StrokePlane.Ground);
         }
 
+        void LandingRing(Vector3 center,float radius,Color accent,Team team,int marks)
+        {
+            bool hostile=team==Team.Red;
+            Color edge=hostile ? Shade(team) : accent;
+            mesh.Band(center,radius-.22f,radius-.12f,Fade(Pine,.35f),Pine,StrokePlane.Ground);
+            mesh.Band(center,radius-.12f,radius,edge,Lemon,StrokePlane.Ground);
+            if(!hostile) return;
+            for(int i=0;i<marks;i++)
+            {
+                var radial=Direction(Vector3.forward,i*Tau/marks);
+                var across=Vector3.Cross(Vector3.up,radial)*.17f;
+                var root=center+radial*(radius-.09f);
+                var tip=center+radial*(radius-.38f);
+                mesh.Ribbon(root-across,tip,.09f,edge,StrokePlane.Ground);
+                mesh.Ribbon(root+across,tip,.09f,edge,StrokePlane.Ground);
+            }
+        }
+
         void Constellation(SkillEffect e,Color light,Color dark)
         {
             var center=At(e.End,.13f);
@@ -78,8 +107,6 @@ namespace Starfall.Mobile.View
             }
             var aim=At(e.Focus,.17f);
             float left=Mathf.Clamp01((e.Next-e.Age)/.44f);
-            float radius=e.Count==3 ? e.Radius : MobileHero.StarImpactRadius;
-            mesh.Band(aim,radius-.1f,radius,Fade(Amber,.85f),Lemon,StrokePlane.Ground);
             // Each incoming star accelerates into the focus announced by the simulation.
             var offset=new Vector3(1.54f,6.3f,1.1f);
             float fall=1-left, alpha=Mathf.Clamp01(fall*5);

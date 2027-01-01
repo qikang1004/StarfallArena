@@ -90,7 +90,13 @@ namespace Starfall.Mobile.Core
             _ => 0
         };
 
-        public bool Buy(Item item) => !Winner.HasValue && Player.Buy(item);
+        public PurchaseStatus GetPurchaseStatus(Item item, out int missingGold) =>
+            Player.GetPurchaseStatus(item, out missingGold);
+
+        public bool Buy(Item item) => Buy(item, out _, out _);
+        public bool Buy(Item item, out PurchaseStatus status, out int missingGold) =>
+            Player.Buy(item, out status, out missingGold);
+
         public bool Upgrade(Ability ability) => Running && Player.Upgrade(ability);
         public bool Cast(Ability ability, Vec2 aim, Unit target = null) => Running && Player.Cast(ability, aim, target);
         internal void NotifySpell(Unit caster, Ability ability, Vec2 end) => Spell?.Invoke(caster, ability, end);
@@ -131,10 +137,13 @@ namespace Starfall.Mobile.Core
             return Constrain(Player, Player.Position + axis * (Player.MoveSpeed * dt));
         }
 
-        public void Step(float dt, Vec2 axis)
+        public void Step(float dt, Vec2 axis) => Step(dt, axis, false, null, false);
+
+        internal bool Step(float dt, Vec2 axis, bool attackHeld, Unit selected, bool attackPressed)
         {
-            if (!Running || !(dt > 0) || float.IsInfinity(dt)) return;
-            if (axis.LengthSquared >= 0.000001f)
+            if (!Running || !(dt > 0) || float.IsInfinity(dt)) return false;
+            bool moving = axis.LengthSquared >= 0.000001f;
+            if (moving)
             {
                 StopAttack();
                 Player.RecallTime = 0;
@@ -143,11 +152,28 @@ namespace Starfall.Mobile.Core
             remainder += (double)dt * Hz;
             // A multi-second float (e.g. 6f + 1f / 30) may be just below a whole tick.
             // Keep that tiny deficit in the accumulator rather than dropping the last tick.
+            bool advanced = false;
             while (remainder >= 1 - 1e-5 && Running)
             {
                 remainder -= 1;
+                advanced = true;
+                // Sample at the start of each tick, including ticks crossed by a long frame.
+                // A short tap gets one chance if joystick movement cleared its chase.
+                bool tryTap = attackPressed && Player.Target == null;
+                attackPressed = false;
+                if (!Player.IsAlive) attackHeld = false;
+                else if ((attackHeld || tryTap) && (!moving || Player.AttackTimer == 0))
+                {
+                    var target = Player.CanHit(selected) ? selected : BestTarget();
+                    if (target != null && Player.Near(target.Position, Player.Range + target.Radius))
+                        Fire(Player, target);
+                    else if (attackHeld && !moving && Player.Target == null && target != null)
+                        Attack(target);
+                    if (!Running) break;
+                }
                 Tick(axis);
             }
+            return advanced;
         }
 
         private void Tick(Vec2 axis)

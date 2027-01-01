@@ -4,9 +4,13 @@
 
 **目标**　沿用五张商品卡、六个装备位和点一次购买。打开商店时能判断可购、差额、鞋子限购和满栏，购买后立即更新余额和相关卡片。首轮不增商品，不改属性、价格、开局资金和暂停方式。
 
-## 现状与写入范围
+## 本轮结果
 
-[价格和结算锁](../../Assets/Scripts/Core/MatchSimulation.cs#L83)、[背包与扣款](../../Assets/Scripts/Core/Units.cs#L226)、[界面购买与刷新](../../Assets/Scripts/UI/MatchPanels.cs#L91) 分散在三处。界面当前只按余额给价格着色，点击后再推断失败原因。优先写 `Units.cs`、`MatchPanels.cs` 和独立商店测试。需要改 `MatchSimulation.cs` 时等 C1 交接。
+已在 [ShopTrials](../../CoreHarness/ShopTrials.cs) 和 [双画幅 PlayMode 用例](../../Assets/Tests/PlayMode/TouchMatch.ShopState.cs) 覆盖下方场景。价格常驻，差额使用现有字库显示「再得 270 金币」。模拟器已复查买书、拒绝买剑与换人重置，详见[实测记录](../../README.md#p0-android)。
+
+## 原有问题与写入范围
+
+[价格和结算锁](../../Assets/Scripts/Core/MatchSimulation.cs#L83)、[背包与扣款](../../Assets/Scripts/Core/Units.cs#L227)、[界面购买与刷新](../../Assets/Scripts/UI/MatchPanels.cs#L93) 原先分散在三处。界面当前只按余额给价格着色，点击后再推断失败原因。优先写 `Units.cs`、`MatchPanels.cs` 和独立商店测试。需要改 `MatchSimulation.cs` 时等 C1 交接。
 
 ## 实施建议
 

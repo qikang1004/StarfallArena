@@ -242,7 +242,6 @@ namespace Starfall.Mobile.View
             }
             float left=Mathf.Clamp01((e.Next-e.Age)/(e.Count==0 ? MobileHero.FirstVolley : MobileHero.VolleyInterval));
             mesh.Band(focus,0,r,Fade(dark,.04f),Fade(dark,.46f),StrokePlane.Ground);
-            mesh.Band(focus,r-.14f,r,tint,hostile ? Shade(Team.Red) : Lemon,StrokePlane.Ground);
             mesh.Band(focus,r-.12f-r*.28f*left,r-.1f,Fade(tint,0),Fade(tint,.65f),StrokePlane.Ground);
             var fall=new Vector3(.76f,4.8f,1.58f);
             for(int i=0;i<7;i++)

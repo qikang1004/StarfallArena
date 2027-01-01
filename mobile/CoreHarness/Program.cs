@@ -226,6 +226,27 @@ static MatchSimulation NewMatch(HeroId id = HeroId.Starbud)
     return game;
 }
 
+static void CrystalProtection()
+{
+    foreach (var defender in new[] { Team.Blue, Team.Red })
+    foreach (int lane in new[] { -14, 0, 14 })
+    {
+        var game = NewMatch();
+        var attacker = defender == Team.Blue ? game.Bot : game.Player;
+        var crystal = Find(game, UnitKind.Base, defender);
+        var tower = Find(game, UnitKind.Tower, defender, lane);
+        bool Strike(Unit target) => game.Damage(attacker, target, 100000, DamageSource.Attack);
+        Check(!Strike(crystal) && crystal.Hp == crystal.MaxHp, "protected crystal rejects damage");
+        Check(Strike(tower) && !tower.IsAlive && !crystal.Protected && !game.Winner.HasValue,
+            $"first tower at {lane} must expose the {defender} crystal");
+        Check(Find(game, UnitKind.Base, attacker.Team).Protected, "other crystal stays protected");
+        Check(Strike(crystal) && game.Winner == attacker.Team, "exposed crystal decides winner");
+        game.Step(1, default);
+        Check(game.Time == 0 && !game.Buy(Item.Sword), "result freezes time and shopping");
+    }
+    Console.WriteLine("Crystal protection PASS: both sides, all three first-tower lanes");
+}
+
 static void FullMatch(bool push, HeroId id = HeroId.Starbud)
 {
     var game = NewMatch(id);
@@ -818,6 +839,12 @@ static void SkillInteractions()
     Console.WriteLine("Interactions PASS: parried effects, interrupts, tide, immunity, expiry, shadow, execute, AI decisions");
 }
 
+if (args.Length == 1 && args[0] == "--openings")
+{
+    OpeningTrials.Run();
+    return;
+}
+
 GaleCombat();
 SkillInteractions();
 Stress();
@@ -828,6 +855,8 @@ Controls();
 SkillUpgrades();
 HeroCredit();
 Progression();
+ShopTrials.Run();
+CrystalProtection();
 ClockAndWaves();
 FirstThree();
 LastThree();
