@@ -57,9 +57,6 @@ namespace Starfall.Mobile.Tests
             {
                 foreach (string unit in new[] {"boss_startide","minion_blue_ranged","minion_red_ranged"})
                     AssertUnitPainting(unit+view);
-                foreach (string hero in new[] {"starbud","gale"})
-                    for (int frame=0;frame<6;frame++)
-                        AssertUnitPainting($"hero_{hero}{view}_run_{frame}","RunCycles");
             }
             foreach (var sheet in new[] {"Rocks","Bushes","Trees","Riverbank","Bridge","River_Plants"})
                 for (int slot=0;slot<4;slot++)
@@ -69,6 +66,10 @@ namespace Starfall.Mobile.Tests
                     AssertUnitPainting($"{sheet}_{slot}","StructureParts");
             foreach (string hero in new[] {"starbud","flamehorn","ember","gale","tide","moss","dusk"})
             {
+                int androidSize = hero == "starbud" || hero == "gale" ? 512 : 256;
+                foreach (string view in new[] {"","_side","_back"})
+                    for (int frame=0;frame<6;frame++)
+                        AssertUnitPainting($"hero_{hero}{view}_run_{frame}","RunCycles",512,androidSize);
                 AssertUnitPainting("Portrait_"+hero,"Portraits",256);
                 for (int slot=0;slot<4;slot++) AssertUnitPainting($"VFX_{hero}_{slot}","VFX",256);
             }
@@ -85,14 +86,18 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(16f/9, (float)cover.width/cover.height,.005f);
         }
 
-        static void AssertUnitPainting(string name, string folder = "UnitSprites", int size = 512)
+        static void AssertUnitPainting(string name, string folder = "UnitSprites", int size = 512, int androidSize = 512)
         {
             var texture = Resources.Load<Texture2D>(folder+"/"+name);
             Assert.IsNotNull(texture,name);
-            Assert.AreEqual(size,texture.width,name);
-            Assert.AreEqual(size,texture.height,name);
+            int imported = EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android ? Mathf.Min(size,androidSize) : size;
+            Assert.AreEqual(imported,texture.width,name);
+            Assert.AreEqual(imported,texture.height,name);
             Assert.AreEqual(size==512,texture.mipmapCount>1,name);
             var importer = (TextureImporter)AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(texture));
+            importer.GetSourceTextureWidthAndHeight(out int width,out int height);
+            Assert.AreEqual(size,width,name);
+            Assert.AreEqual(size,height,name);
             Assert.IsTrue(importer.sRGBTexture && importer.alphaIsTransparency && importer.DoesSourceTextureHaveAlpha(),name);
             Assert.AreEqual(TextureImporterAlphaSource.FromInput,importer.alphaSource,name);
             Assert.AreEqual(TextureWrapMode.Clamp,importer.wrapModeU,name);
@@ -100,7 +105,7 @@ namespace Starfall.Mobile.Tests
             Assert.AreEqual(FilterMode.Trilinear,importer.filterMode,name);
             var android = importer.GetPlatformTextureSettings("Android");
             Assert.IsTrue(android.overridden,name);
-            Assert.AreEqual(512,android.maxTextureSize,name);
+            Assert.AreEqual(androidSize,android.maxTextureSize,name);
             Assert.AreEqual(TextureImporterFormat.ETC2_RGBA8,android.format,name);
         }
 

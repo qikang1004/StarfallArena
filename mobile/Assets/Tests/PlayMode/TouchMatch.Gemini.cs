@@ -101,7 +101,7 @@ namespace Starfall.Mobile.Tests
         [UnityTest] public IEnumerator RunningFramesCoverEveryViewAndReturnToIdle()
         {
             bool record = System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
-            foreach (HeroId id in new[] { HeroId.Starbud, HeroId.Gale })
+            foreach (HeroId id in System.Enum.GetValues(typeof(HeroId)))
             {
                 if (id!=game.Simulation.Player.Id)
                 {
@@ -111,6 +111,8 @@ namespace Starfall.Mobile.Tests
                 game.enabled = false;
                 var body = GameObject.Find("Blue Hero").transform.Find("Body");
                 var skin = body.GetComponent<Renderer>();
+                bool leftFront = id == HeroId.Moss || id == HeroId.Dusk;
+                Assert.AreEqual(leftFront ? -1 : 1,Mathf.Sign(body.localScale.x),id.ToString());
                 var move = Touch("Move",45);
                 var origin = move.position;
                 game.Stick.OnPointerDown(move);
@@ -124,6 +126,7 @@ namespace Starfall.Mobile.Tests
                     {
                         game.Advance(1f/60);
                         string texture = skin.sharedMaterial.mainTexture.name;
+                        Assert.AreEqual(suffix=="" && leftFront ? -1 : 1,Mathf.Sign(body.localScale.x),file);
                         if (texture!=file)
                         {
                             StringAssert.IsMatch("^"+file+"_run_[0-5]$",texture);
@@ -131,13 +134,59 @@ namespace Starfall.Mobile.Tests
                         }
                         if (record && tick%2==0)
                             RecordTurn(body,"runs/"+id+(suffix=="" ? "_front" : suffix)+"/"+tick.ToString("D3"));
+                        if (record && tick==20 && suffix=="_side")
+                            yield return RecordOverlapFrame("runs-"+id,"side",game.Simulation.Player.Position);
                     }
                     Assert.AreEqual(6,frames.Count,file);
                 }
                 game.Stick.OnPointerUp(move);
                 for (int i=0;i<15;i++) game.Advance(1f/60);
                 Assert.AreEqual("hero_"+id.ToString().ToLowerInvariant(),skin.sharedMaterial.mainTexture.name);
+                Assert.AreEqual(leftFront ? -1 : 1,Mathf.Sign(body.localScale.x));
             }
+        }
+
+        [UnityTest] public IEnumerator RedStarbudRunsAsFlamehornAndSharesTheStrideMesh()
+        {
+            game.enabled = false;
+            var bot = game.Simulation.Bot;
+            var body = GameObject.Find("Red Hero").transform.Find("Body");
+            var skin = body.GetComponent<Renderer>();
+            var filter = body.GetComponent<MeshFilter>();
+            bool record = System.Environment.GetEnvironmentVariable("STARFALL_RECORD")=="1";
+            Mesh stride = null;
+            // Move before the first player command, so AI decisions cannot turn the test subject.
+            foreach (var (dir,suffix) in new[] { (Vector2.left,"_side"),(Vector2.up,"_back"),(Vector2.down,"") })
+            {
+                string file = "hero_flamehorn"+suffix;
+                var frames = new HashSet<Material>();
+                for (int tick=0;tick<60;tick++)
+                {
+                    if (tick%2==0) bot.Move(new Vec2(dir.x,dir.y),1f/30);
+                    game.Advance(1f/60);
+                    Assert.AreEqual(suffix=="" ? 1 : -1,Mathf.Sign(body.localScale.x),file);
+                    if (tick>0)
+                    {
+                        StringAssert.IsMatch("^"+file+"_run_[0-5]$",skin.sharedMaterial.name);
+                        frames.Add(skin.sharedMaterial);
+                        if (!stride) stride = filter.sharedMesh;
+                        Assert.AreSame(stride,filter.sharedMesh);
+                    }
+                    if (record && tick%2==0)
+                        RecordTurn(body,"runs/Flamehorn"+(suffix=="" ? "_front" : suffix)+"/"+tick.ToString("D3"));
+                }
+                Assert.AreEqual(6,frames.Count,file);
+                var frozen = skin.sharedMaterial;
+                game.Pause();
+                game.Advance(.25f);
+                Assert.AreSame(frozen,skin.sharedMaterial);
+                game.Resume();
+            }
+            game.Advance(.2f);
+            Assert.AreEqual("hero_flamehorn",skin.sharedMaterial.name);
+            Assert.Greater(body.localScale.x,0);
+            Assert.IsFalse(game.Simulation.Started);
+            yield return null;
         }
 
         [UnityTest] public IEnumerator HeroAttacksUseTheirOwnFourPaintedBrushes()

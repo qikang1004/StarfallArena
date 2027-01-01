@@ -116,8 +116,8 @@ namespace Starfall.Mobile.View
             var first = views[(int)SpriteView.Front];
             var body = Place(first.Mesh,root,first.Surface);
             body.localRotation = CameraPlane;
-            bool hasRunCycle = kind == UnitKind.Hero && (id == HeroId.Gale || id == HeroId.Starbud && !red);
-            return new SpritePose(body,team,views,hasRunCycle ? RunningFrames(name,size) : null);
+            var runs = kind == UnitKind.Hero ? RunningFrames(name,size,views) : null;
+            return new SpritePose(body,team,views,runs);
         }
 
         SpriteFrame Frame(string group, string name, float size, int footX, int bottom,
@@ -145,17 +145,20 @@ namespace Starfall.Mobile.View
             return mesh;
         }
 
-        SpriteFrame[] RunningFrames(string name, float size)
+        SpriteFrame[] RunningFrames(string name, float size, SpriteFrame[] views)
         {
             var key = (name+"_run",size);
             if (cards.TryGetValue(key,out var frames)) return frames;
-            var mesh = CardMesh(size,256,481);
+            // V3 reserves extra transparent space for asymmetric weapons (bake_gemini_v3.py).
+            float span = name == "hero_starbud" || name == "hero_gale" ? size : size*1.2f;
+            var mesh = CardMesh(span,256,481);
             frames = new SpriteFrame[3*SpritePose.RunFrameCount];
             for (int view = 0; view < 3; view++)
             {
                 string direction = view == (int)SpriteView.Side ? "_side" : view == (int)SpriteView.Back ? "_back" : "";
                 for (int i = 0; i < SpritePose.RunFrameCount; i++)
-                    frames[view*SpritePose.RunFrameCount+i] = Frame("RunCycles",name+direction+"_run_"+i,size,256,481,mesh:mesh);
+                    frames[view*SpritePose.RunFrameCount+i] = Frame("RunCycles",name+direction+"_run_"+i,
+                        span,256,481,facesLeft:views[view].ArtworkSign<0,mesh:mesh);
             }
             cards.Add(key,frames);
             return frames;

@@ -8,14 +8,14 @@
 
 1. 记录提交 SHA、Unity 版本、构建类型、设备型号、系统、分辨率、刷新率和画质。固定英雄、对手、路线与施法顺序。旧版记录只作历史参考。
 2. 规则改动先在仓库根目录执行 `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release`。检查 [MinionBalance](../../CoreHarness/Program.cs#L289)、[FullMatch](../../CoreHarness/Program.cs#L250) 与 [Stress](../../CoreHarness/Program.cs#L577) 的实际结果。六英雄共 12 场双向回归，另有 36 场 AI 放置回归，逐组确认。
-3. 移动版交付按下面的命令串行跑测试与构建。原画目录 [GeminiAssets_V2](../../Assets/Art/GeminiAssets_V2/) 仅作离线处理，[上次交付](../../README.md#L47) 在排除母图库的副本中测试。下方从已提交版本生成独立副本，可避免 Unity 首次导入改动母图目录。需要本地未提交的改动时先在自己的任务分支提交，记录准确 SHA。
+3. 移动版交付按下面的命令串行跑测试与构建。[V2](../../Assets/Art/GeminiAssets_V2/) 和 [V3](../../Assets/Art/GeminiAssets_V3/) 母图仅作离线处理。下方从已提交版本生成独立副本，避免 Unity 写入母图目录。验证本地改动时，把修改的脚本、派生资源和对应元数据一并同步进副本，注明基线和差异。
 
 ```powershell
 $rev = git rev-parse HEAD
 $run = Join-Path $env:TEMP ("starfall-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $run | Out-Null
 $zip = Join-Path $run 'mobile.zip'
-git archive --format=zip -0 --output=$zip $rev -- mobile ':(exclude)mobile/Assets/Art/GeminiAssets_V2/**'
+git archive --format=zip -0 --output=$zip $rev -- mobile ':(exclude)mobile/Assets/Art/GeminiAssets_V2/**' ':(exclude)mobile/Assets/Art/GeminiAssets_V3/**'
 if ($LASTEXITCODE -ne 0) { throw '导出提交失败' }
 Expand-Archive -LiteralPath $zip -DestinationPath $run -ErrorAction Stop
 $oldRecord = $env:STARFALL_RECORD
@@ -56,4 +56,6 @@ try {
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 28d113f + P0 / Unity D3D11 | 2340×1080、1024×768 | 中桥 1.40 秒，预热 3 帧后取 5 帧 | 未测 | 未测 | 未测 | 未测 | — | 绘制调用 100、94，和基线相同 |
 | 28d113f + P0 / 调试签名 | API 36 模拟器，2340×1080 | 冷启动、购买、换人、施法、暂停与重开 | 未测 | 未测 | 未测 | 未测 | 44,453,676 | [实测与签名](../../README.md#p0-android)，APK 摘要一致 |
+| 1b9ffa4 + A1 / Unity D3D11 | 2340×1080、1024×768 | 630 张连续帧，12 张侧跑图，中桥同机位各 5 帧 | 未测 | 未测 | 未测 | 未测 | 46,677,153 | [V3 实测与打包](../../README.md#v3-runs)，绘制调用仍为 100、94 |
+| 1b9ffa4 + A1 / Android Debug | API 36 模拟器，2340×1080，ARM64 转译 | 买书、拒绝买剑、切换炽尾、分段拖动、Q、暂停和重开 | 未测 | 未测 | 未测 | 46,677,153 | [安装与复测](../../README.md#v3-runs)，两次暂停截图一致。首次短滑未触发，日志有跳帧提示 |
 | 实体手机与平板 | 待接入 | 各 3 × 60 秒 | 未测 | 未测 | 未测 | 未测 | — | 未连接实体设备 |

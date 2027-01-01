@@ -11,8 +11,8 @@
 | [S1 · 商店购买状态](02-shop.md) | `shop/purchase-state` | `Core/Units.cs`、`UI/MatchPanels.cs`、独立商店测试 | 第一批可先写用例和界面。若需改 `MatchSimulation.cs`，先同步 C1 的结果 |
 | [V1 · 团战可读性](03-visual.md) | `view/impact-readability` | `View/BattleEffects*.cs`、`View/BattleView.cs`、独立截图测试 | 第一批，QA 保存对照后改表现，可独立提交 |
 | [B1 · 出装与节奏](04-balance.md) | `balance/openings` | `mobile/CoreHarness/OpeningTrials.cs`、`mobile/docs/BALANCE.md` | 可先在固定基线复现实验。C1、S1 合入后重新跑一轮，单独报告差异 |
-| [A1 · 素材试制](05-asset-prompts.md) | `art/ember-run` | 仅授权范围内的候选素材和来源记录 | 可并行准备侧面小样。整套导入另开 PR，等 V1 和性能对照完成 |
-| [L1 · AI 三路推进](06-lanes.md) | `ai/lane-choice` | `Core/LaneAI.cs`、`mobile/CoreHarness/LaneChoiceTrials.cs` | B1 固定原策略对照后开展，独立验收，不混入数值调整 |
+| [A1 · 跑步验收](05-asset-prompts.md#v3) | `art/hero-runs-v3` | `Tools/bake_gemini_v3.py`、`RunCycles/`、`View/ArenaArt.cs`、导入与跑步测试 | 已有五套新增动作。按 QA 清单复核真机，候选笔刷和盾牌独立评审 |
+| [L1 · AI 三路推进](06-lanes.md#split-push) | `ai/lane-choice` | [分推测试](../../CoreHarness/SplitPushTrials.cs)，候选策略只在独立工作树改 `Core/LaneAI.cs` | 已复测 108 组。保留主线 AI，下一项核查红兵进塔和选路的时机 |
 
 表中 `Core/`、`Input/`、`UI/`、`View/` 均在 [mobile/Assets/Scripts/](../../Assets/Scripts/) 下。新文件名为建议值。每位执行者只领取一张卡，先读对应的限制与验收。
 
@@ -28,12 +28,12 @@ mobile/docs/OPTIMIZATION_ROADMAP.md 和 mobile/docs/agent-collab/01-combat.md。
 提交说明列出改动、简化、实测与未测、证据和回退方式。不要合入主分支或发布安装包。
 ```
 
-素材任务可以直接发送下段。
+复核现有动作时可以直接发送下段。
 
 ```text
-只执行 mobile/docs/agent-collab/05-asset-prompts.md 的 A1-EMBER-SIDE。
-先核对项目原画和参考图授权，先交一张侧向六帧候选和来源说明。
-不要覆盖原画、运行烘焙脚本或改 Unity 工程。没有出图权限时只交提示词和缺口。
+按 mobile/docs/agent-collab/05-asset-prompts.md 的 V3 清单复核 A1。
+检查五种新增外观三视角跑停、转向、施法和焰角镜像，优先看夜刃武器与焰角首尾衔接。
+记录设备、问题外观、方向、帧号及对照，未测项留空。保留母图，不混入装备或笔刷改动。
 ```
 
 ## 用独立工作树领取任务

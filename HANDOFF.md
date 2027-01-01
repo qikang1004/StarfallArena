@@ -1,10 +1,18 @@
-# 星辉峡谷 Android 0.5.4 · P0 验收与三路 AI 试验
+# 星辉峡谷 Android 0.5.4 · A1 跑步动作与 L1 分推复验
 
 ## 当前总目标与验收标准
 
-2027 年 1 月 1 日，以 `28d113f` 为基线，按 [优化计划](mobile/docs/OPTIMIZATION_ROADMAP.md) 完成横屏单机 Android 的 P0 调试包和 B1 数据复验。验收包括四种帧率下移动普攻一致、商店预览与扣款一致、双方落点对齐和完整对局。各节以 P0 为最新结果，Gemini V2 及更早版本保留作历史对照。
+2027 年 1 月 1 日，基于 `1b9ffa4` 把用户提供的五套 V3 三视角跑步动作接入横屏 Android 单机版。以七种外观每个方向六帧可见、镜像和脚底正确、停止回待机、暂停冻结、双画幅和整局回归通过为验收目标。见[移动版说明](mobile/README.md#v3-runs)和[采用清单](mobile/docs/agent-collab/05-asset-prompts.md#v3)。并在独立副本对比两版 AI 在自然兵线中的反应。各节以 V3 和 L1 分推复验为最新，P0 和更早结果留作对照。
 
 ## 已完成改动清单
+
+### V3 跑步动作
+
+- `mobile/Tools/bake_gemini_v3.py` 的 RUNS、frames、bake 按每张母图固定比例和中轴。复用 `mobile/Tools/bake_gemini_v2.py` 的 align、save、meta，写入 `mobile/Assets/Resources/RunCycles/` 下 ember、tide、moss、dusk、flamehorn 共 90 张 PNG 和 90 份 .meta。原 36 帧与两套母图未改。
+- `mobile/Assets/Scripts/View/ArenaArt.cs` 的 Painting、RunningFrames 为出场英雄共享跑步网格，运动与待机沿用同一朝向。V3 网格与离线留白系数均为 1.2。未修改模拟规则、输入、商店、AI 与 VFX 图集。
+- `mobile/Assets/Tests/EditMode/MatchRules.cs` 核对源图和 Android 压缩。PlayMode 的 `TouchMatch.Gemini.cs` 录制七种外观跑停及双画幅，验证红方焰角暂停和网格复用。`TouchMatch.Directions.cs` 用静止瞄准检查材质共享，移动中检查施法优先级。
+- `mobile/README.md`、`mobile/docs/OPTIMIZATION_ROADMAP.md` 和 `mobile/docs/agent-collab/` 里的 README、00、05 同步采用状态、素材限制、测试与协作方案。
+- `mobile/CoreHarness/Program.cs` 增加可选入口 `--split-push`，`mobile/CoreHarness/SplitPushTrials.cs` 的 Run、Trial、Decide 记录分推目标、命中、兵线、首塔与结算。见 [L1 分推记录](mobile/docs/agent-collab/06-lanes.md#split-push)。测试工具在 Unity 构建完成后补充，不打入 APK。
 
 ### P0 与 B1
 
@@ -93,6 +101,19 @@
 
 ## 已运行验证与真实结果
 
+### V3 跑步动作
+
+- `output/gemini-v3/before.xml` 接入前 0/3，炽尾侧跑报 `Expected: 6 / But was: 0`，焰角两个用例仍读取待机图。接入后 3 项通过。独立重烘 V3 的 90 张与 V2 的 131 张 PNG 逐字节相同，导入文本一致，396 个 GUID 唯一。V3 下 18 个原始文件摘要不变。CoreHarness Release 警告视为错误构建、dotnet format analyzers 和 git diff --check 通过。
+- 两个母库均排除的独立副本 `output/gemini-v3/mobile/` 使用 `STARFALL_RECORD=1`，在副本根目录运行 `powershell.exe -NoProfile -File mobile/build-android.ps1 -Test`，退出码 0。12 局和 P0 相同，36 场 AI、240 次死亡复活通过。EditMode 12/12、PlayMode 69/69。构建零错误，保留 SDK XML、无图形探针和两项 META-INF 提示。Unity 编辑器启动扫描 Android 目标时有一次 `Cannot process request because the process (33768) has exited`，后续测试与打包完成。
+- `output/gemini-v3/index.html` 可切换角色、逐帧播放和查看两种画幅。630 张连续帧中，V3 的 15 组各识别出 6 个姿势。另查 12 张侧跑全图、386 张技能图、8 张商店图。头像隔离测试的 7 张洋红底图片与 P0 完全一致。工具只能返回截图占位符，采用像素、投影、场景断言和浏览器交互复核。
+- `output/mobile/StarfallArena.apk` 为 Android Debug v1/v2 测试包，0.5.4 / 10，ARM64、包名和 zipalign 通过，46,677,153 字节，SHA-256 `E9F080CDD5A633CC301A74FBED855AE45B1116D99DDA9EA686C093E58B09957D`。实包 90 张 ETC2 RGBA8、256²、9 级 mip，原 36 张保留 512²。API 36 项目模拟器 starfall_combat 覆盖安装后摘要一致。再次核对工作区和构建副本 650 份 Unity 源码、测试、资源和元数据，全部一致。
+- 2340 × 1080 模拟器完成冷启动、买书、拒绝买剑、换人重置、炽尾移动和 Q、暂停、重开。首次两秒滑动后开局按钮仍可见，`device.py` 报 `AssertionError`。同进程分段执行按下、移动、抬起后对局启动，Q 区域变化，暂停两图逐字节一致，重开后按钮、摇杆和 Q 与开局相同。未发现 Unity 或 AndroidRuntime 错误。存在跳帧，Unity 图形后端未报告。两轮记录见 `output/gemini-v3/android-final.log`。
+- Playwright 复测七种外观、两种画幅和回绕。岩芽、夜刃及焰角原速和半速录帧检查通过。增加模拟器实录后旧脚本把六张缩略图也当作帧表，曾报 `page.waitForFunction: Timeout 30000ms exceeded`。改为分组核对三张帧表及六张缩略图后通过。390、1024、1280 像素宽均无横向溢出，控制台无报错。见 `output/playwright/gemini-v3/verified-*.log`。
+
+### L1 分推复验
+
+- 两版各运行 `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release -- --split-push`，每组内部复跑两次，108 组结果与第一轮 300 秒记录一致。两版默认回归、`--openings`、Release 警告视为错误和分析器均通过。主线 8 组、候选 7 组超过 300 秒，延长后全部结算，逐组胜方未变。上路 0/36、下路 4/36 场观察到候选 AI 对蓝方边塔造成伤害，四次首次命中均发生在玩家抵达下路之前。主线未应用候选策略。
+
 ### P0 与 B1
 
 - `dotnet run --project mobile/CoreHarness/CoreHarness.csproj -c Release` 和追加 `-- --openings` 均通过。双方各三路首塔解锁、12 场双向整局、36 场 AI 放置、240 次死亡复活、三类兵线伤害和 24 种开局通过。Release 构建零警告，分析器通过。B1 的标准与变体取样见 [平衡记录](mobile/docs/BALANCE.md#b1-results)。
@@ -176,11 +197,11 @@
 
 ## 未完成事项与下一步第一条指令
 
-### P0 之后
+### V3 之后
 
-1. 上次已请用户按 [A1 提示词](mobile/docs/agent-collab/05-asset-prompts.md#L19) 制作 `hero_ember_side_run.png`。收到后先核对 2496 × 1664、三列两行、透明度、脚底和循环。仅审核侧面，等质量确认后补正背面。
+1. 自动化检查已完成。真人复核时打开 `output/gemini-v3/index.html`，重点看岩芽背面起伏、夜刃持刃侧留白和焰角正面第 6 到第 1 帧。当前 17 张素材均已交付，无需重复索要。
 2. 有实体机时先执行 `adb devices -l` 核对设备，再按 [QA](mobile/docs/agent-collab/00-validation.md) 采集帧时间、GC 和第 1／5／10 次重开内存。双人读图测试尚未进行。
-3. 若继续 AI，先读 [L1 结论](mobile/docs/agent-collab/06-lanes.md#l1-trial)。受控场景能跟兵推进，但自然放置 36 场仍都先破中塔。下一项测真实开局玩家分推，不要把原型当成已交付的 Android 功能。
+3. 若继续 AI，先读 [L1 分推复验](mobile/docs/agent-collab/06-lanes.md#split-push)。用 `--split-push` 记录红兵进入蓝方边塔射程、阵亡和 AI 选敌的步号，评估提前识别兵线的可行性。实际数据见 `output/gemini-v3/lane-trial/*-full.csv`。
 
 ### Gemini V2
 
@@ -197,6 +218,11 @@
 3. 后续如需调平，先查阅设计手册和历史基线。在固定输入之外增加按英雄定位操作的对照。已有 12 局胜负回归不能推算玩家胜率。
 
 ## 关键约束与已排雷结论
+
+### V3 跑步动作
+
+- `output/gemini-v3/` 内有 before.apk、build.log、rebake-final.log、frames.log、packed.log、android-final.log 及验证副本。协作包 `starfall-1b9ffa4.zip` 分开提供 A1、L1 测试和文档补丁，optional 下的策略补丁仅限独立试验。原图只限本项目内部使用。不要将 V3 母图放入 V2 的目录。运行 `python -B mobile/Tools/bake_gemini_v3.py` 可单独复算。
+- 逐风笔刷在普通命中和箭雨间共用，V3 中心透明度变化大，先保留原效果。盾牌没有商品定义，不占用 Shop_Items_5。两项见本地预览页的离线对照。测试包、预览、辅助脚本和补丁均不提交。
 
 ### P0 与 B1
 

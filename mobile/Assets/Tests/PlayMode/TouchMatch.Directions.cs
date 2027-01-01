@@ -128,7 +128,8 @@ namespace Starfall.Mobile.Tests
                 var skin = body.GetComponent<Renderer>();
                 var filter = body.GetComponent<MeshFilter>();
                 var copy = other.Root.Find("Body");
-                void Turn(Vector3 dir) => hero.Animate(match.Bot,dir,Vector3.zero,1f/60,match.Effects);
+                // Turn the stationary hero by aiming. Running swaps materials on each stride.
+                void Turn(Vector3 dir) => hero.Animate(match.Bot,Vector3.zero,dir,1f/60,match.Effects);
                 Vector3 Heading(float z) => new Vector3(Mathf.Sqrt(1-z*z),0,z);
                 foreach (float sign in new[] { 1f,-1f })
                 {
@@ -144,7 +145,7 @@ namespace Starfall.Mobile.Tests
                     }
                     var diagonal = Heading(sign*.51f);
                     Turn(diagonal);
-                    other.Animate(match.Bot,diagonal,Vector3.zero,1f/60,match.Effects);
+                    other.Animate(match.Bot,Vector3.zero,diagonal,1f/60,match.Effects);
                     Assert.AreSame(copy.GetComponent<Renderer>().sharedMaterial,skin.sharedMaterial);
                     Assert.AreSame(copy.GetComponent<MeshFilter>().sharedMesh,filter.sharedMesh);
                     Assert.AreEqual(sign>0 ? "hero_flamehorn_back" : "hero_flamehorn",skin.sharedMaterial.name);
@@ -169,13 +170,13 @@ namespace Starfall.Mobile.Tests
                 long allocated = System.GC.GetAllocatedBytesForCurrentThread()-before;
                 Assert.AreEqual(0,allocated,"Switching between warmed cards must not allocate");
                 hero.Attack(Vector3.forward);
-                Turn(Vector3.left);
+                hero.Animate(match.Bot,Vector3.left,Vector3.zero,1f/60,match.Effects);
                 Assert.AreEqual("hero_flamehorn_back",skin.sharedMaterial.name);
                 hero.Cast(Ability.Q,Vector3.back);
-                Turn(Vector3.right);
-                Assert.AreEqual("hero_flamehorn",skin.sharedMaterial.name);
+                hero.Animate(match.Bot,Vector3.right,Vector3.zero,1f/60,match.Effects);
+                StringAssert.StartsWith("hero_flamehorn_run_",skin.sharedMaterial.name);
                 hero.Animate(match.Bot,Vector3.right,Vector3.left,1f/60,match.Effects);
-                Assert.AreEqual("hero_flamehorn_side",skin.sharedMaterial.name);
+                StringAssert.StartsWith("hero_flamehorn_side_run_",skin.sharedMaterial.name);
                 Assert.Less(body.localScale.x,0);
             }
             finally { Object.Destroy(stage.gameObject); }

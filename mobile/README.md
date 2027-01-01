@@ -2,7 +2,7 @@
 
 Unity 2022.3.62f3c1 · Android · Landscape · Offline, one player against one AI opponent. The [browser demo](../README.md) has its own rules.
 
-中文设计文档 · [P0 测试包实测](#p0-android) · [英雄、技能与商店设计手册](docs/GAME_DESIGN.md) · [整局基线、调平记录与原型模板](docs/BALANCE.md) · [下一阶段优化计划](docs/OPTIMIZATION_ROADMAP.md) · [Git 协作任务](docs/agent-collab/README.md)
+中文设计文档 · [V3 跑步动作与测试包](#v3-runs) · [P0 实测](#p0-android) · [英雄、技能与商店设计手册](docs/GAME_DESIGN.md) · [整局基线、调平记录与原型模板](docs/BALANCE.md) · [下一阶段优化计划](docs/OPTIMIZATION_ROADMAP.md) · [Git 协作任务](docs/agent-collab/README.md)
 
 ## Install and play
 
@@ -214,3 +214,20 @@ An API 36 emulator uses ARM64 translation and software graphics. Measure cold st
 **安装。** `output/mobile/StarfallArena.apk` 共 44,453,676 字节，SHA-256 为 `22B3C59A79B9BA876636601F58BAF89187F8C5816BC8E30432281DBB240EE465`。Android Debug v1/v2、4 字节对齐、包名和 ARM64 核验通过。项目模拟器 starfall_combat（API 36、2340 × 1080、x86_64 转译、软件图形）覆盖安装摘要一致。冷启动、开店买书、拒绝买剑、换人重置、逐风 Q、暂停与重开通过。两帧暂停截图逐字节一致，应用进程未检出 Unity 或 AndroidRuntime 错误。双指操作由 PlayMode 覆盖。实体设备帧时间、GC、触控和多次重开内存未测。
 
 本机打开 `output/p0-28d113f/index.html` 可切换画幅、场景和原图。同目录含 `build.log`、`android-final.log`、`verified-frames.txt`、`contrast.txt` 和 `output/` 下的 XML。录帧、安装包与日志均不进入 Git。
+
+<a id="v3-runs"></a>
+## 2027-01-01 · V3 英雄跑步动作
+
+在选择英雄时试用炽尾、澜音、岩芽或夜刃。对手选择焰角即可看红方星宝的动作。每种外观都有正面、侧面、背面各六帧。原有星宝、逐风的 36 帧保留。每移动 0.34 个世界单位切换一次姿势，停止后恢复原立绘。逐风蓄力与翻滚仍使用原有专用动作。没有修改伤害、技能、选中范围、AI 或商品。
+
+**来源与复现**　基线 `1b9ffa4`，使用项目提供的 [Gemini V3 原图](Assets/Art/GeminiAssets_V3/README.md)，仅限本项目内部使用。运行 `python -B mobile/Tools/bake_gemini_v3.py` 生成 [90 张切片和对应导入配置](Assets/Resources/RunCycles/)。脚本复用 [V2](Tools/bake_gemini_v2.py) 的透明缩放、对齐和导入模板。[采用清单](docs/agent-collab/05-asset-prompts.md#v3)包括轴心、留白、镜像规则与两项仅作离线对照的候选。V2 和 V3 的 221 张派生图独立重烘均与工作区逐字节一致。
+
+**验收**　按 [QA 独立工程步骤](docs/agent-collab/00-validation.md) 排除两套母图，设置 `STARFALL_RECORD=1` 运行 `powershell.exe -NoProfile -File mobile/build-android.ps1 -Test`。EditMode 12/12、PlayMode 69/69。12 局固定输入的胜负、破塔与结算时间和 P0 一致。36 场 AI 组合、240 次死亡复活和小兵伤害回归通过。
+
+- 七种外观录制 630 张连续帧。新增的 15 组方向各识别到六种姿势。逐组平均投影高度为待机的 97.2% 至 100.9%。另检查 12 张长屏与平板侧跑图、386 张技能画面和八张商店图。中桥同机位绘制调用和顶点保持在长屏 100 / 25,820、平板 94 / 25,714。
+- 包内新增纹理为 256 × 256、ETC2 RGBA8、9 级 mip，原 36 帧保留 512 × 512。每种新增外观的 18 张纹理数据合计 1,573,344 字节，进程总内存和真实 GPU 驻留量待测。只为出场外观建立跑步材质，每组共用一个网格。
+- 本地调试包 `output/mobile/StarfallArena.apk` 沿用 0.5.4 / 10，46,677,153 字节，比 P0 增加 2,223,477 字节。SHA-256 为 `E9F080CDD5A633CC301A74FBED855AE45B1116D99DDA9EA686C093E58B09957D`。Android Debug v1/v2、对齐、包名、ARM64 通过。构建零错误，保留 SDK XML 和无图形环境探针两条警告，以及签名工具的两项 META-INF 提示。
+
+**模拟器**　API 36 的 `starfall_combat` 使用 x86_64 和 ARM64 转译，2340 × 1080。覆盖安装后核对 APK 摘要。购买法术之书后余额 80，攻击之剑因金币不足被拒绝。切换炽尾后商店恢复初始状态。分段拖动启动对局，Q 进入冷却。两次暂停截图逐字节相同，重开后的选角按钮、摇杆和 Q 区域与开局一致。应用进程未见 Unity 或 AndroidRuntime 错误。首轮两秒滑动未启动对局，日志有跳帧提示，未读到 Unity 图形后端。无法据此推断真机触控或帧率。
+
+**回放**　本地打开 `output/gemini-v3/index.html` 查看三视角、双画幅和模拟器实录，可暂停、调速和逐帧查看。同目录保留 `frames.log`、`gait.log`、`packed.log`、`build.log`、`android-final.log` 及 `output/` 下的测试 XML。按像素、镜像配准、场景和浏览器交互复核。动作观感、两人独立辨识及实体设备上的触控、帧时间、GC 和连续重开内存待测。

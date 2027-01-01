@@ -21,7 +21,7 @@ PIVOTS = {
 }
 
 
-def meta(path):
+def meta(path, android_size=512):
     # Never replace existing GUIDs or local importer overrides.
     target = Path(str(path) + ".meta")
     if target.exists():
@@ -35,16 +35,21 @@ def meta(path):
         settings = settings.replace("maxTextureSize: 512", "maxTextureSize: 2048")
     if path.parent.name in ("Loading", "VFX", "Portraits", "ShopIcons"):
         settings = settings.replace("enableMipMap: 1", "enableMipMap: 0")
+    if android_size != 512:
+        original = "buildTarget: Android\n    maxTextureSize: 512"
+        if original not in settings:
+            raise ValueError(f"Missing Android texture settings in {template}")
+        settings = settings.replace(original, f"buildTarget: Android\n    maxTextureSize: {android_size}")
     target.write_text(settings, encoding="utf8")
 
 
-def save(group, name, image):
+def save(group, name, image, android_size=512):
     folder = OUTPUT / group
     folder.mkdir(exist_ok=True)
     meta(folder)
     path = folder / (name + ".png")
     image.save(path)
-    meta(path)
+    meta(path, android_size)
 
 
 def clear_corner(alpha):
@@ -74,12 +79,14 @@ def shrink(cell, size):
     return cell.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
 
 
-def align(cell, name, shop=False):
+def align(cell, name, shop=False, *, pivot=None, scale=None):
     alpha = cell.getchannel("A")
     left, top, right, bottom = alpha.point(lambda v: 255 if v >= 50 else 0).getbbox()
-    pivot = PIVOTS.get(name, (left+right)/2)
+    if pivot is None:
+        pivot = PIVOTS.get(name, (left+right)/2)
     size = 256 if shop else 512
-    scale = min((size*.47)/max(pivot-left, right-pivot), (size*.88)/(bottom-top))
+    if scale is None:
+        scale = min((size*.47)/max(pivot-left, right-pivot), (size*.88)/(bottom-top))
     # Include the soft edge outside the measurement box, without adding a hard cut.
     cut = cell.crop((left-8, top-8, right+8, bottom+8))
     ink = shrink(cut, (round(cut.width*scale), round(cut.height*scale)))
